@@ -116,7 +116,7 @@ function defaultKingdomState(def) {
     temporarilyManagedByAI: false,
     disconnectedAt: null,
     resources: {
-      gold: def.id === 'player' ? 2500 : 1200,
+      gold: 600,
       wood: 800,
       stone: 680,
       iron: 360,
@@ -603,7 +603,7 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 
-app.use(express.static(__dirname));
+app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
 
 app.get('/api/status', (req, res) => {
@@ -662,7 +662,7 @@ io.on('connection', (socket) => {
     if (!db.accounts[cleanName]) {
       const salt = crypto.randomBytes(8).toString('hex');
       db.accounts[cleanName] = { salt, hash: hashPassword(password || '', salt), createdAt: Date.now() };
-      db.kingdoms[cleanName] = { username: cleanName, gold: 2500, wood: 900, stone: 780, iron: 420, victories: 0 };
+      db.kingdoms[cleanName] = { username: cleanName, gold: 600, wood: 320, stone: 240, iron: 120, victories: 0 };
       saveDB(true);
     } else if (password) {
       const acc = db.accounts[cleanName];
@@ -813,12 +813,16 @@ io.on('connection', (socket) => {
     persistRoom(currentRoom);
   });
 
-  socket.on('recruit_action', ({ count }) => {
+  socket.on('recruit_action', ({ count, unitCost }) => {
     if (!currentRoom || !assignedKingdomId) return;
     const k = currentRoom.kingdoms[assignedKingdomId];
     if (!k) return;
-    k.army.count = Math.min(k.army.cap, k.army.count + Math.max(1, Math.min(5, Number(count) || 1)));
-    k.lastAction = `Recruited soldiers (${k.army.count}/${k.army.cap})`;
+    const n = Math.max(1, Math.min(5, Number(count) || 1));
+    const cost = Math.max(100, Number(unitCost) || 100) * n;
+    if (k.army.count + n > k.army.cap || k.resources.gold < cost) return; // Server-side anti-cheat validation
+    k.resources.gold -= cost;
+    k.army.count += n;
+    k.lastAction = `Recruited ${n} soldier(s) (-${cost}g) (${k.army.count}/${k.army.cap})`;
     persistRoom(currentRoom);
   });
 
