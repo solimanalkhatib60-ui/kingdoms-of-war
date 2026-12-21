@@ -1,0 +1,281 @@
+// ============================================================================
+// KINGDOMS OF WAR — Main Game Engine Loop, Renderer, Input & Autosave
+// ============================================================================
+
+KOW.Game = (function () {
+  let scene, camera, renderer;
+  let graphicsQuality = 'medium';
+  let running = false;
+  let lastTime = 0;
+  let hudAccum = 0;
+  const keys = {};
+  const input = { moveX: 0, moveY: 0, lookDX: 0, lookDY: 0, sprint: false, jump: false, block: false };
+
+  function init() {
+    const preset = KOW.GRAPHICS_PRESETS[graphicsQuality];
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.3, preset.viewDist);
+
+    const canvas = document.getElementById('game-canvas');
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: preset.antialias, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatio));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = preset.shadows;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    KOW.World.init(scene, preset);
+    KOW.Castle.init(scene);
+    if (KOW.Territories) KOW.Territories.init(scene);
+    KOW.Combat.init(scene);
+    KOW.Player.init(scene, camera);
+    KOW.Army.init(scene);
+    if (KOW.AIKingdoms) KOW.AIKingdoms.init();
+    KOW.Multiplayer.init(scene);
+
+    loadLocalSave();
+    bindInputs();
+    KOW.UI.setupTouchControls(input);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Wire UI menu buttons
+    const wire = (id, fn) => { const e = document.getElementById(id); if (e) e.onclick = fn; };
+    wire('btn-play-start', startGame);
+    wire('btn-open-build', () => KOW.UI.openModal('modal-build'));
+    wire('btn-open-army', () => KOW.UI.openModal('modal-army'));
+    wire('btn-open-commands', () => KOW.UI.openModal('modal-commands'));
+    wire('btn-open-map', () => KOW.UI.openModal('modal-map'));
+    wire('btn-open-medical', () => KOW.UI.openModal('modal-medical'));
+    wire('btn-deploy-camp', () => {
+      if (!KOW.Economy.spend(KOW.CONFIG.CAMP_COST)) {
+        KOW.UI.toast('Need 40 Wood & 40 Gold to deploy a Military Camp.', 'warn');
+        return;
+      }
+      const pp = KOW.Player.getPosition();
+      KOW.Castle.deployMilitaryCamp(pp.x, pp.z, 'player', 'You');
+      KOW.UI.toast('⛺ Military Camp established! You can rally & recruit here.', 'good');
+    });
+    wire('btn-open-missions', () => KOW.UI.openModal('modal-missions'));
+    wire('btn-open-diplomacy', () => KOW.UI.openModal('modal-diplomacy'));
+    wire('btn-open-leaderboard', () => KOW.UI.openModal('modal-leaderboard'));
+    wire('btn-open-mp', () => KOW.UI.openModal('modal-mp'));
+    wire('btn-open-settings', () => KOW.UI.openModal('modal-settings'));
+    wire('btn-save-now', () => { saveLocal(); KOW.UI.toast('Kingdom saved locally!', 'good'); });
+
+    document.querySelectorAll('.modal-close').forEach((b) => {
+      b.onclick = () => KOW.UI.closeModal();
+    });
+
+    // Multiplayer join form
+    wire('btn-mp-connect', () => {
+      const name = document.getElementById('mp-username').value;
+      const room = document.getElementById('mp-room').value;
+      const pass = document.getElementById('mp-password').value;
+      KOW.Multiplayer.connect(name, room, pass);
+      KOW.UI.closeModal();
+    });
+
+    // Chat send
+    wire('btn-chat-send', () => {
+      const inp = document.getElementById('chat-input');
+      if (inp && inp.value.trim()) {
+        KOW.Multiplayer.sendChat(inp.value.trim());
+        inp.value = '';
+      }
+    });
+
+    // Settings controls
+    const aiSel = document.getElementById('setting-ai-diff');
+    if (aiSel) aiSel.onchange = (e) => KOW.AIKingdoms && KOW.AIKingdoms.setDifficulty(e.target.value);
+    const gSel = document.getElementById('setting-graphics');
+    if (gSel) gSel.onchange = (e) => setGraphicsQuality(e.target.value);
+    const wSel = document.getElementById('setting-weather');
+    if (wSel) wSel.onchange = (e) => { KOW.World.setWeather(e.target.value); KOW.UI.toast(`Weather: ${e.target.value}`); };
+    const tSel = document.getElementById('setting-time');
+    if (tSel) tSel.onchange = (e) => KOW.World.setTimeOfDay(parseFloat(e.target.value));
+    const mChk = document.getElementById('setting-mute');
+    if (mChk) mChk.onchange = (e) => KOW.Audio.setMuted(e.target.checked);
+
+    // Hide loading screen
+    setTimeout(() => {
+      const ls = document.getElementById('loading-screen');
+      if (ls) ls.style.display = 'none';
+    }, 550);
+
+    setInterval(saveLocal, KOW.CONFIG.AUTOSAVE_MS);
+    lastTime = performance.now();
+    requestAnimationFrame(loop);
+  }
+
+  function startGame() {
+    KOW.Audio.unlock();
+    const mm = document.getElementById('main-menu');
+    if (mm) mm.style.display = 'none';
+    running = true;
+    KOW.UI.toast('Welcome to Royal Valoria! Press C to command your army.', 'good');
+  }
+
+  function setGraphicsQuality(q) {
+    if (!KOW.GRAPHICS_PRESETS[q]) return;
+    graphicsQuality = q;
+    const preset = KOW.GRAPHICS_PRESETS[q];
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatio));
+    renderer.shadowMap.enabled = preset.shadows;
+    camera.far = preset.viewDist;
+    camera.updateProjectionMatrix();
+    KOW.World.applyPreset(preset);
+    KOW.UI.toast(`Graphics preset: ${preset.label}`);
+  }
+
+  function interact() {
+    const pp = KOW.Player.getPosition();
+    // 1. Check nearby gate
+    const near = KOW.Castle.findNearestCastle(pp.x, pp.z);
+    if (near.castle && near.dist < 34) {
+      const gwp = KOW.Castle.worldPosOfBuilding(near.castle, near.castle.buildings[0]);
+      if (Math.hypot(pp.x - gwp.x, pp.z - gwp.z) < 9.5) {
+        const opened = KOW.Castle.toggleGate(near.castle);
+        KOW.UI.toast(`${near.castle.name} Gate ${opened ? 'opened' : 'closed'}.`);
+        return;
+      }
+    }
+    // 2. Check nearby siege engine
+    const siegeMsg = KOW.Army.fireNearestSiege(pp.x, pp.z);
+    if (siegeMsg) {
+      KOW.UI.toast(siegeMsg, 'good');
+      return;
+    }
+    // 3. Otherwise collect small bonus wood/food nearby
+    KOW.Economy.addResources({ wood: 5, food: 5 });
+    KOW.UI.toast('Gathered +5 Wood & +5 Food.');
+  }
+
+  function bindInputs() {
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT') return;
+      keys[e.code] = true;
+      if (e.code === 'Space') input.jump = true;
+      if (e.code === 'Digit1') KOW.Player.setWeapon('sword');
+      if (e.code === 'Digit2') KOW.Player.setWeapon('bow');
+      if (e.code === 'Digit3') KOW.Player.setWeapon('spear');
+      if (e.code === 'KeyF') KOW.Player.triggerAttack();
+      if (e.code === 'KeyR') KOW.Player.triggerDodge();
+      if (e.code === 'KeyH') KOW.UI.toast(KOW.Player.toggleMount() ? 'Mounted warhorse!' : 'Dismounted.');
+      if (e.code === 'KeyE') interact();
+      if (e.code === 'KeyC') KOW.UI.openModal('modal-commands');
+      if (e.code === 'KeyB') KOW.UI.openModal('modal-build');
+      if (e.code === 'KeyK') KOW.UI.openModal('modal-army');
+      if (e.code === 'KeyM') KOW.UI.openModal('modal-map');
+      if (e.code === 'Escape') KOW.UI.closeModal();
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    // Mouse look drag on canvas
+    const canvas = document.getElementById('game-canvas');
+    let dragging = false, lx = 0, ly = 0;
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button === 0) { dragging = true; lx = e.clientX; ly = e.clientY; }
+      if (e.button === 2) input.block = true;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      input.lookDX += e.clientX - lx;
+      input.lookDY += e.clientY - ly;
+      lx = e.clientX; ly = e.clientY;
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) dragging = false;
+      if (e.button === 2) input.block = false;
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('dblclick', () => KOW.Player.triggerAttack());
+  }
+
+  function saveLocal() {
+    try {
+      const payload = {
+        economy: KOW.Economy.serialize(),
+        territories: KOW.Territories ? KOW.Territories.serialize() : {},
+        player: {
+          x: KOW.Player.state.x, z: KOW.Player.state.z,
+          kills: KOW.Player.state.kills, level: KOW.Player.state.level,
+        },
+        graphics: graphicsQuality,
+      };
+      localStorage.setItem(KOW.CONFIG.SAVE_KEY, JSON.stringify(payload));
+    } catch (_) {}
+  }
+
+  function loadLocalSave() {
+    try {
+      const raw = localStorage.getItem(KOW.CONFIG.SAVE_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (d.economy) KOW.Economy.hydrate(d.economy);
+      if (d.territories && KOW.Territories) KOW.Territories.hydrate(d.territories);
+      if (d.player) {
+        KOW.Player.state.kills = d.player.kills || 0;
+        KOW.Player.state.level = d.player.level || 1;
+      }
+    } catch (_) {}
+  }
+
+  function loop(now) {
+    requestAnimationFrame(loop);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    // Keyboard movement polling (merges cleanly with touch joystick)
+    const kx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+    const ky = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+    const frameInput = {
+      moveX: kx !== 0 ? kx : input.moveX,
+      moveY: ky !== 0 ? ky : input.moveY,
+      lookDX: input.lookDX,
+      lookDY: input.lookDY,
+      sprint: !!keys.ShiftLeft || !!keys.ShiftRight || input.sprint,
+      jump: input.jump,
+      block: !!keys.KeyQ || input.block,
+    };
+    input.lookDX = 0; input.lookDY = 0; input.jump = false;
+
+    if (running) {
+      KOW.Player.update(dt, frameInput);
+      KOW.Army.update(dt);
+      if (KOW.AIKingdoms) KOW.AIKingdoms.update(dt);
+      KOW.Combat.update(dt);
+      KOW.Economy.update(dt);
+      KOW.Multiplayer.update(dt);
+    } else {
+      // Gentle scenic orbit on main menu
+      const t = now * 0.00022;
+      camera.position.set(Math.sin(t) * 65, 28, 75 + Math.cos(t) * 45);
+      camera.lookAt(0, 8, 90);
+    }
+
+    KOW.Castle.update(dt);
+    if (KOW.Territories) KOW.Territories.update(dt);
+    KOW.World.update(dt, KOW.Player.getPosition());
+    renderer.render(scene, camera);
+
+    hudAccum += dt;
+    if (hudAccum >= 0.12) {
+      hudAccum = 0;
+      KOW.UI.updateHUD();
+    }
+  }
+
+  window.addEventListener('DOMContentLoaded', init);
+
+  return {
+    startGame,
+    interact,
+    setGraphicsQuality,
+    getGraphicsQuality() { return graphicsQuality; },
+    saveLocal,
+  };
+})();
