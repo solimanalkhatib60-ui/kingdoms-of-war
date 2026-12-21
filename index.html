@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>KINGDOMS OF WAR — 3D Multiplayer Medieval Warfare</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="/socket.io/socket.io.js" onerror="console.info('Running in Offline Sandbox Mode (no Socket.IO server detected).')"></script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="touch-camera"></div>
+
+  <!-- Loading Screen -->
+  <div id="loading-screen">
+    <h1 class="title-gold">KINGDOMS OF WAR</h1>
+    <p class="subtitle">Preparing castles, realistic armies, conquest zones, and weather...</p>
+  </div>
+
+  <!-- Main Menu -->
+  <div id="main-menu">
+    <h1 class="title-gold">KINGDOMS OF WAR</h1>
+    <p class="subtitle">Realistic medieval armies, destructible castles, live conquest &amp; recapture system. Strictly non-graphic combat (no blood or gore).</p>
+    <div class="menu-actions">
+      <button id="btn-play-start" class="btn-gold">Enter Kingdom</button>
+      <button onclick="KOW.UI.openModal('modal-mp')" class="btn-sm" style="padding:11px 18px;font-size:0.95rem;">Multiplayer & Rooms</button>
+      <button onclick="KOW.UI.openModal('modal-settings')" class="btn-sm" style="padding:11px 18px;font-size:0.95rem;">Graphics Settings</button>
+    </div>
+  </div>
+
+  <!-- Top Resource Bar -->
+  <div id="hud-top">
+    <div class="hud-strip">
+      <span class="res-pill">🪙 <strong id="res-gold">2500</strong></span>
+      <span class="res-pill">🪵 <strong id="res-wood">580</strong></span>
+      <span class="res-pill">🪨 <strong id="res-stone">480</strong></span>
+      <span class="res-pill">⛓️ <strong id="res-iron">260</strong></span>
+      <span class="res-pill">🌾 <strong id="res-food">420</strong></span>
+      <span class="res-pill">⚔️ <strong id="res-weapons">34</strong></span>
+      <span class="res-pill">🛡️ <strong id="res-armor">28</strong></span>
+    </div>
+    <div class="hud-strip">
+      <span>🏰 <strong id="hud-castles-owned">1</strong></span>
+      <span id="hud-clock">07:00</span>
+      <span id="mp-status-badge" class="badge offline">OFFLINE SANDBOX</span>
+    </div>
+  </div>
+
+  <!-- Live Castle Conquest Bar (visible near castles) -->
+  <div id="conquest-bar" style="display:none;position:fixed;top:52px;left:50%;transform:translateX(-50%);z-index:22;width:min(320px,82vw);background:rgba(14,20,30,0.88);border:1px solid #f4d06f;border-radius:10px;padding:7px 12px;text-align:center;font-size:0.78rem;">
+    <div id="cq-name" style="font-weight:700;color:#f4d06f;">Royal Valoria</div>
+    <div class="bar" style="height:10px;margin:4px 0;"><div id="cq-fill" style="height:100%;width:100%;background:#2c6eb5;"></div></div>
+    <div id="cq-hp-txt" style="font-size:0.72rem;color:#cbd5e1;">Walls 100% • Control 100%</div>
+  </div>
+
+  <!-- Player Health / Stamina -->
+  <div id="hud-status">
+    <div style="color:#f4d06f;font-weight:700;">👑 KING HP: <span id="hud-hp-num">1000 / 1000</span> • <span id="hud-weapon-label">SWORD</span></div>
+    <div class="bar"><div id="hud-hp-fill"></div></div>
+    <div class="bar"><div id="hud-st-fill"></div></div>
+    <div>Army: <strong id="hud-army-count">0</strong> | Hospital: <strong id="hud-injured-count">0</strong> | Wins: <strong id="hud-kills">0</strong></div>
+  </div>
+
+  <!-- Minimap -->
+  <div id="minimap-wrap" onclick="KOW.UI.openModal('modal-map')" style="cursor:pointer;" title="Click to open Territory Map">
+    <canvas id="minimap-canvas" width="118" height="118"></canvas>
+  </div>
+
+  <!-- Top Kingdom & Army Management Toolbar (Separate from Character Controls) -->
+  <div id="top-mgmt-bar">
+    <button id="btn-open-map" class="btn-sm">🏰 Kingdom &amp; Map [M]</button>
+    <button id="btn-open-army" class="btn-sm">⚔️ Army [K]</button>
+    <button id="btn-open-commands" class="btn-sm">🧭 Army Orders [C]</button>
+    <button id="btn-open-build" class="btn-sm">🏗️ Build [B]</button>
+    <button onclick="KOW.UI.openModal('modal-treasury')" class="btn-sm">💰 Treasury</button>
+    <button id="btn-open-diplomacy" class="btn-sm">🤝 Alliances</button>
+    <button id="btn-deploy-camp" class="btn-sm">⛺ Camp</button>
+    <button id="btn-open-medical" class="btn-sm">🩹 Recovery</button>
+    <button id="btn-open-missions" class="btn-sm">📜 Quests</button>
+    <button id="btn-open-leaderboard" class="btn-sm">🏆 Rankings</button>
+    <button id="btn-open-mp" class="btn-sm">🌐 Multiplayer</button>
+    <button id="btn-open-settings" class="btn-sm">⚙️ Settings</button>
+    <button id="btn-save-now" class="btn-sm">💾 Save</button>
+  </div>
+
+  <div id="interact-prompt"></div>
+
+  <!-- Chat Box -->
+  <div id="chat-box">
+    <div id="chat-log"></div>
+    <div class="chat-row">
+      <input id="chat-input" type="text" placeholder="Realm chat..." />
+      <button id="btn-chat-send" class="btn-sm">Send</button>
+    </div>
+  </div>
+
+  <!-- Multi-Touch Controls (Non-Overlapping Layout) -->
+  <div id="touch-joystick"><div id="touch-knob"></div></div>
+  <div id="combat-util-bar">
+    <button id="btn-t-sprint" class="t-btn util">⚡<span>Sprint</span></button>
+    <button id="btn-t-weapon" class="t-btn util">🔄<span>Weapon</span></button>
+    <button id="btn-t-mount" class="t-btn util">🐎<span>Horse</span></button>
+    <button id="btn-t-interact" class="t-btn util">E<span>Use</span></button>
+  </div>
+  <div id="touch-actions">
+    <button id="btn-t-block" class="t-btn">🛡️<span>Block</span></button>
+    <button id="btn-t-jump" class="t-btn">⬆️<span>Jump</span></button>
+    <button id="btn-t-dodge" class="t-btn">💨<span>Dodge</span></button>
+    <button id="btn-t-attack" class="t-btn primary">⚔️<span>Attack</span></button>
+  </div>
+
+  <div id="toast-container"></div>
+
+  <!-- MODALS -->
+  <div id="modal-build" class="modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Castle Building & Fortification</h2>
+        <div>
+          <button id="btn-repair-castle" class="btn-sm" style="margin-right:8px;">🔧 Repair All (40w/40s)</button>
+          <button class="modal-close">✕</button>
+        </div>
+      </div>
+      <div id="build-grid" class="grid"></div>
+    </div>
+  </div>
+
+  <div id="modal-army" class="modal">
+    <div class="modal-card">
+      <div class="modal-head"><h2>Recruit Army (8 Realistic Classes)</h2><button class="modal-close">✕</button></div>
+      <div id="army-grid" class="grid"></div>
+    </div>
+  </div>
+
+  <div id="modal-commands" class="modal">
+    <div class="modal-card">
+      <div class="modal-head"><h2>Real-Time Army Commands</h2><button class="modal-close">✕</button></div>
+      <div id="commands-grid" class="grid"></div>
+    </div>
+  </div>
+
+  <div id="modal-map" class="modal">
+    <div class="modal-card">
+      <div class="modal-head"><h2>Kingdom Territory & Conquest Map</h2><button class="modal-close">✕</button></div>
+      <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;">
+        <canvas id="territory-canvas" width="320" height="320" style="border:2px solid #f4d06f;border-radius:10px;background:#1d331b;"></canvas>
+        <div id="territory-list" style="flex:1;min-width:220px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-medical" class="modal">
+    <div class="modal-card">
+      <div class="modal-head"><h2>Self-Healing &amp; Recovery Status</h2><button class="modal-close">✕</button></div>
+      <div class="btn-group" style="flex-wrap:wrap;margin-bottom:12px;">
+        <button id="btn-send-wounded" class="btn-gold">🩹 Order Injured to Rest &amp; Heal</button>
+        <button id="btn-build-tent" class="btn-sm">⛺ Build Safe Rest Tent (35w/45g)</button>
+      </div>
+      <div id="medical-list"></div>
+    </div>
+  </div>
+
+  <div id="modal-treasury" class="modal">
+    <div class="modal-card">
+      <div class="modal-head"><h2>💰 Kingdom Treasury</h2><button class="modal-close">✕</button></div>
+      <div id="treasury-body"></div>
+    </div>
+  </div>
+
+  <div id="modal-missions" class="modal">
+    <div class="modal-card">
+      <div class="modal-head"><h2>Missions & Daily Challenges</h2><button class="modal-close">✕</button></div>
+      <div id="missions-list"></div>
+    </div>
+  </div>
+
+  <div id="modal-diplomacy" class="modal">
+    <div class="modal-card">
+      <div class="modal-head"><h2>Alliances, War & Peace</h2><button class="modal-close">✕</button></div>
+      <div id="diplomacy-list"></div>
+    </div>
+  </div>
+
+  <div id="modal-leaderboard" class="modal">
+    <div class="modal-card">
+      <div class="modal-head"><h2>Global Kingdom Leaderboard</h2><button class="modal-close">✕</button></div>
+      <table>
+        <thead><tr><th>Rank</th><th>Kingdom</th><th>Military</th><th>Castle</th><th>Resources</th><th>Wins</th></tr></thead>
+        <tbody id="leaderboard-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="modal-mp" class="modal">
+    <div class="modal-card">
+      <div class="modal-head"><h2>Online Multiplayer & Private Rooms</h2><button class="modal-close">✕</button></div>
+      <p class="muted">Real Socket.IO multiplayer with persistent castle ownership &amp; camps requires running <code>npm install &amp;&amp; npm start</code> from the zip package.</p>
+      <div class="form-grid">
+        <label>Commander Name <input id="mp-username" type="text" value="Commander" /></label>
+        <label>Private Room / Invite Code <input id="mp-room" type="text" value="GLOBAL" /></label>
+        <label>Account Password (optional) <input id="mp-password" type="password" placeholder="Protects saved kingdom" /></label>
+        <button id="btn-mp-connect" class="btn-gold">Connect to Realm Server</button>
+      </div>
+      <div id="hybrid-status-panel" style="margin-top:14px;border-top:1px solid rgba(255,255,255,0.12);padding-top:10px;font-size:0.78rem;">
+        <div class="muted">Connect to the realm server to see live Human vs. AI Kingdom control across all 6 kingdoms, 10 castles, and 16 territories.</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-settings" class="modal">
+    <div class="modal-card">
+      <div class="modal-head"><h2>Settings & Graphics</h2><button class="modal-close">✕</button></div>
+      <div class="form-grid">
+        <label>AI Kingdom Difficulty
+          <select id="setting-ai-diff">
+            <option value="easy">Easy (Relaxed)</option>
+            <option value="normal" selected>Normal (Balanced)</option>
+            <option value="hard">Hard (Aggressive)</option>
+            <option value="expert">Expert (Relentless)</option>
+          </select>
+        </label>
+        <label>Graphics Quality
+          <select id="setting-graphics">
+            <option value="low">Low (Max 60 Soldiers / Older Phones)</option>
+            <option value="medium" selected>Medium (Max 110 Soldiers / Tablets)</option>
+            <option value="high">High (Max 160 Soldiers / Crisp Shadows)</option>
+            <option value="ultra">Ultra (Max 220 Soldiers / Desktop)</option>
+          </select>
+        </label>
+        <label>Weather
+          <select id="setting-weather">
+            <option value="clear" selected>Clear Skies</option>
+            <option value="rain">Rainfall</option>
+            <option value="fog">Misty Fog</option>
+          </select>
+        </label>
+        <label>Time of Day
+          <select id="setting-time">
+            <option value="0.28">Morning</option>
+            <option value="0.50">High Noon</option>
+            <option value="0.72">Golden Sunset</option>
+            <option value="0.96">Moonlit Night</option>
+          </select>
+        </label>
+        <label style="flex-direction:row;align-items:center;gap:8px;">
+          <input id="setting-mute" type="checkbox" /> Mute Audio
+        </label>
+        <label>Touch Button Size
+          <input id="setting-btn-size" type="range" min="0.8" max="1.35" step="0.05" value="1" />
+        </label>
+        <label>Joystick Size
+          <input id="setting-joy-size" type="range" min="0.8" max="1.35" step="0.05" value="1" />
+        </label>
+        <label>Controls Opacity
+          <input id="setting-ctrl-opacity" type="range" min="0.45" max="1" step="0.05" value="0.88" />
+        </label>
+        <label>Joystick Sensitivity
+          <input id="setting-joy-sens" type="range" min="0.5" max="1.8" step="0.1" value="1" />
+        </label>
+        <label>Camera Sensitivity
+          <input id="setting-cam-sens" type="range" min="0.4" max="2.0" step="0.1" value="1" />
+        </label>
+        <button id="btn-reset-controls" type="button" class="btn-sm">↺ Restore Default Control Layout</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Modules -->
+  <script src="config.js"></script>
+  <script src="audio.js"></script>
+  <script src="world.js"></script>
+  <script src="castle.js"></script>
+  <script src="territories.js"></script>
+  <script src="player.js"></script>
+  <script src="army.js"></script>
+  <script src="ai_kingdoms.js"></script>
+  <script src="combat.js"></script>
+  <script src="economy.js"></script>
+  <script src="multiplayer.js"></script>
+  <script src="ui.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
