@@ -100,8 +100,8 @@ KOW.Territories = (function () {
     if (!silent && KOW.UI) {
       if (newOwner === 'player') {
         KOW.Audio && KOW.Audio.victory();
-        KOW.Economy && KOW.Economy.addResources({ gold: 250 }, 'battle');
-        KOW.UI.toast(`🗺️ Territory Captured: ${t.name}! (+250 Gold bonus)`, 'good');
+        const paid = KOW.Economy && KOW.Economy.claimRewardOnce(`terr_cap:${t.id}`, { gold: 150 }, 'territory');
+        KOW.UI.toast(paid ? `🗺️ Territory Captured: ${t.name}! (+150 Gold bonus)` : `🗺️ Territory Reclaimed: ${t.name}!`, 'good');
       } else {
         KOW.UI.toast(`${factionLabel(newOwner)} claimed ${t.name}!`, 'info');
       }
@@ -144,19 +144,7 @@ KOW.Territories = (function () {
       }
     }
 
-    // Periodic resource income from all player-owned territories -> real Economy & Treasury!
-    incomeTimer += dt;
-    if (incomeTimer >= 10 && KOW.Economy) {
-      incomeTimer = 0;
-      const totals = { gold: 0, wood: 0, stone: 0, iron: 0, food: 0 };
-      for (const t of territories) {
-        if (t.owner !== 'player') continue;
-        for (const [k, v] of Object.entries(t.income)) totals[k] = (totals[k] || 0) + v;
-      }
-      if (totals.gold + totals.wood + totals.stone + totals.iron + totals.food > 0) {
-        KOW.Economy.addResources(totals, 'battle');
-      }
-    }
+    // Territory income is collected once per 10s cycle inside KOW.Economy.update() (zero double-counting)
   }
 
   function findNearest(x, z) {
