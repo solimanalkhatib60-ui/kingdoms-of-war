@@ -281,18 +281,27 @@ KOW.UI = (function () {
   function renderTreasuryMenu() {
     const el = document.getElementById('treasury-body');
     if (!el || !KOW.Economy) return;
-    const t = KOW.Economy.treasury;
-    const totalIn = t.killEarnings + t.castleEarnings + t.battleEarnings + t.missionEarnings;
-    const totalOut = t.recruitExpenses + t.buildExpenses;
+    const sum = KOW.Economy.getTreasurySummary();
+    const t = sum.treasury;
+    const netCol = sum.netIncomePerMin >= 0 ? '#68d391' : '#fc8181';
+    const moraleCol = sum.morale >= 75 ? '#68d391' : sum.morale >= 45 ? '#fbbf24' : '#fc8181';
     el.innerHTML = `
-      <div class="list-row"><strong>Current Treasury Balance</strong><span class="pill">🪙 ${KOW.Economy.resources.gold}</span></div>
-      <div class="list-row"><span>Enemy Kill Rewards</span><strong style="color:#68d391;">+${t.killEarnings}</strong></div>
-      <div class="list-row"><span>Castle Capture Rewards (+1,500 each)</span><strong style="color:#68d391;">+${t.castleEarnings}</strong></div>
-      <div class="list-row"><span>Battle / Defense Bonuses</span><strong style="color:#68d391;">+${t.battleEarnings}</strong></div>
-      <div class="list-row"><span>Mission Rewards</span><strong style="color:#68d391;">+${t.missionEarnings}</strong></div>
-      <div class="list-row"><span>Army Recruitment Expenses</span><strong style="color:#fc8181;">-${t.recruitExpenses}</strong></div>
-      <div class="list-row"><span>Castle Building Expenses</span><strong style="color:#fc8181;">-${t.buildExpenses}</strong></div>
-      <div class="list-row"><strong>Total Recorded Net</strong><strong>${totalIn - totalOut >= 0 ? '+' : ''}${totalIn - totalOut}</strong></div>
+      <div class="list-row"><strong>Current Treasury Balance</strong><span class="pill">🪙 ${sum.gold.toLocaleString()}</span></div>
+      <div class="list-row"><span>Income (per minute)</span><strong style="color:#68d391;">+${sum.incomePerMin}/min</strong></div>
+      <div class="list-row"><span>Army Maintenance (per minute)</span><strong style="color:#fc8181;">-${sum.maintenancePerMin}/min</strong></div>
+      <div class="list-row"><strong>Net Income (per minute)</strong><strong style="color:${netCol};">${sum.netIncomePerMin >= 0 ? '+' : ''}${sum.netIncomePerMin}/min</strong></div>
+      <div class="list-row"><span>Food Consumption</span><strong style="color:#fbbf24;">-${sum.foodConsPerMin}/min</strong></div>
+      <div class="list-row"><span>Army Morale</span><strong style="color:${moraleCol};">${sum.morale}%</strong></div>
+      <div class="list-row"><span>Recruitment Capacity</span><strong>${sum.soldiers} / ${sum.recruitCap}</strong> <span class="muted">(Pop Cap: ${sum.populationCap})</span></div>
+      <hr style="border:none;border-top:1px solid rgba(255,255,255,0.1);margin:6px 0;" />
+      <div class="list-row"><span>Tax &amp; Mine Earnings</span><strong style="color:#68d391;">+${t.taxEarnings || 0}</strong></div>
+      <div class="list-row"><span>Territory Capture Earnings</span><strong style="color:#68d391;">+${t.territoryEarnings || 0}</strong></div>
+      <div class="list-row"><span>Enemy Kill Rewards</span><strong style="color:#68d391;">+${t.killEarnings || 0}</strong></div>
+      <div class="list-row"><span>Castle Capture Rewards</span><strong style="color:#68d391;">+${t.castleEarnings || 0}</strong></div>
+      <div class="list-row"><span>Mission Rewards</span><strong style="color:#68d391;">+${t.missionEarnings || 0}</strong></div>
+      <div class="list-row"><span>Recruitment Expenses</span><strong style="color:#fc8181;">-${t.recruitExpenses || 0}</strong></div>
+      <div class="list-row"><span>Building Expenses</span><strong style="color:#fc8181;">-${t.buildExpenses || 0}</strong></div>
+      <div class="list-row"><span>Maintenance Paid</span><strong style="color:#fc8181;">-${t.maintenanceExpenses || 0}</strong></div>
     `;
   }
 
