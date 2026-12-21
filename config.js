@@ -20,17 +20,17 @@ KOW.CONFIG = {
 };
 
 KOW.AI_DIFFICULTIES = {
-  easy:   { label: 'Easy',   thinkSec: 12, incomeMult: 0.75, maxArmy: 10, raidChance: 0.22 },
-  normal: { label: 'Normal', thinkSec: 8,  incomeMult: 1.0,  maxArmy: 14, raidChance: 0.36 },
-  hard:   { label: 'Hard',   thinkSec: 5,  incomeMult: 1.35, maxArmy: 19, raidChance: 0.52 },
-  expert: { label: 'Expert', thinkSec: 3.5,incomeMult: 1.75, maxArmy: 24, raidChance: 0.68 },
+  easy:   { label: 'Easy',   thinkSec: 18, incomeMult: 0.75, maxArmy: 10, raidChance: 0.16 },
+  normal: { label: 'Normal', thinkSec: 14, incomeMult: 1.0,  maxArmy: 14, raidChance: 0.25 },
+  hard:   { label: 'Hard',   thinkSec: 10, incomeMult: 1.25, maxArmy: 18, raidChance: 0.36 },
+  expert: { label: 'Expert', thinkSec: 7,  incomeMult: 1.5,  maxArmy: 22, raidChance: 0.48 },
 };
 
 KOW.GRAPHICS_PRESETS = {
-  low:    { label: 'Low',    pixelRatio: 0.85, shadows: false, shadowMapSize: 512,  fogDensity: 0.0042, maxSoldiers: 110,  treeCount: 180,  rainCount: 150, viewDist: 280, antialias: false },
-  medium: { label: 'Medium', pixelRatio: 1.0,  shadows: true,  shadowMapSize: 1024, fogDensity: 0.0028, maxSoldiers: 220, treeCount: 300, rainCount: 350, viewDist: 420, antialias: true },
-  high:   { label: 'High',   pixelRatio: 1.5,  shadows: true,  shadowMapSize: 2048, fogDensity: 0.002,  maxSoldiers: 220, treeCount: 440, rainCount: 650, viewDist: 560, antialias: true },
-  ultra:  { label: 'Ultra',  pixelRatio: 2.0,  shadows: true,  shadowMapSize: 2048, fogDensity: 0.0014, maxSoldiers: 280, treeCount: 580, rainCount: 950, viewDist: 720, antialias: true },
+  low:    { label: 'Low (Max Performance)',    pixelRatio: 0.75, shadows: false, shadowMapSize: 512,  fogDensity: 0.0046, maxSoldiers: 48,  treeCount: 140, rainCount: 100, viewDist: 250, antialias: false },
+  medium: { label: 'Medium (Balanced Tablet)', pixelRatio: 1.0,  shadows: false, shadowMapSize: 1024, fogDensity: 0.0032, maxSoldiers: 76,  treeCount: 240, rainCount: 220, viewDist: 380, antialias: true },
+  high:   { label: 'High (Improved Visuals)',  pixelRatio: 1.25, shadows: true,  shadowMapSize: 1024, fogDensity: 0.0022, maxSoldiers: 110, treeCount: 360, rainCount: 420, viewDist: 500, antialias: true },
+  ultra:  { label: 'Ultra (Max Quality)',      pixelRatio: 1.5,  shadows: true,  shadowMapSize: 2048, fogDensity: 0.0015, maxSoldiers: 150, treeCount: 480, rainCount: 650, viewDist: 660, antialias: true },
 };
 
 KOW.APPEARANCE_POOL = {
@@ -69,7 +69,7 @@ KOW.KINGDOM_SITES = [
 ];
 
 KOW.STARTING_RESOURCES = {
-  gold: 2500, wood: 900, stone: 780, iron: 420, food: 750, weapons: 60, armor: 50,
+  gold: 600, wood: 320, stone: 240, iron: 120, food: 350, weapons: 12, armor: 10,
 };
 
 KOW.BUILDINGS = {
@@ -90,14 +90,14 @@ KOW.BUILDINGS = {
 };
 
 KOW.SOLDIERS = {
-  swordsman:      { id: 'swordsman',      name: 'Swordsman',      icon: '🗡️', cost: { gold: 25, food: 8 }, killReward: 50,                    hp: 100, stamina: 100, atk: 16, def: 6,  speed: 6.4,  range: 2.3, atkCooldown: 0.95, strongVs: 'Archers',             weakVs: 'Heavy Knights',      color: 0x6b7b8c, weapon: 'sword',      mount: false, shield: false },
-  shield_warrior: { id: 'shield_warrior', name: 'Shield Warrior', icon: '🛡️', cost: { gold: 32, food: 10 }, killReward: 100,          hp: 150, stamina: 95,  atk: 12, def: 13, speed: 5.5,  range: 2.2, atkCooldown: 1.15, strongVs: 'Archers',             weakVs: 'Spearmen',           color: 0x4b5d70, weapon: 'sword',      mount: false, shield: true },
-  archer:         { id: 'archer',         name: 'Archer',         icon: '🏹', cost: { gold: 28, food: 8 }, killReward: 50,                    hp: 78,  stamina: 100, atk: 14, def: 3,  speed: 6.1,  range: 28,  atkCooldown: 1.6,  strongVs: 'Spearmen',            weakVs: 'Horse Cavalry',      color: 0x3b6e4c, weapon: 'bow',        mount: false, shield: false },
-  spearman:       { id: 'spearman',       name: 'Spearman',       icon: '🔱', cost: { gold: 30, food: 8 }, killReward: 50,                    hp: 112, stamina: 100, atk: 18, def: 7,  speed: 5.9,  range: 3.4, atkCooldown: 1.1,  strongVs: 'Horse Cavalry',       weakVs: 'Archers',            color: 0x7c6a4a, weapon: 'spear',      mount: false, shield: false },
-  heavy_knight:   { id: 'heavy_knight',   name: 'Heavy Knight',   icon: '🦾', cost: { gold: 65, food: 15, iron: 4 }, killReward: 200,hp: 215, stamina: 90,  atk: 25, def: 16, speed: 5.0,  range: 2.5, atkCooldown: 1.25, strongVs: 'Swordsmen',           weakVs: 'Siege Engineers',    color: 0x9aa4b2, weapon: 'greatsword', mount: false, shield: true },
-  cavalry:        { id: 'cavalry',        name: 'Horse Cavalry',  icon: '🐎', cost: { gold: 75, food: 18, iron: 4 }, killReward: 200,hp: 185, stamina: 130, atk: 27, def: 10, speed: 11.4, range: 3.2, atkCooldown: 1.15, strongVs: 'Archers',             weakVs: 'Spearmen',           color: 0x8b5a2b, weapon: 'spear',      mount: true,  shield: false },
-  elite_guard:    { id: 'elite_guard',    name: 'Elite Guard',    icon: '👑', cost: { gold: 95, food: 18, iron: 6 }, killReward: 500,hp: 245, stamina: 120, atk: 30, def: 18, speed: 6.2,  range: 2.6, atkCooldown: 0.92, strongVs: 'All Infantry',        weakVs: 'Massed Archers',     color: 0xc9a227, weapon: 'sword',      mount: false, shield: true },
-  siege_engineer: { id: 'siege_engineer', name: 'Siege Engineer', icon: '💣', cost: { gold: 70, food: 12, wood: 15 }, killReward: 200,           hp: 120, stamina: 95,  atk: 42, def: 5,  speed: 4.8,  range: 3.0, atkCooldown: 1.9,  strongVs: 'Castle Gates/Walls',  weakVs: 'Cavalry',            color: 0x5c4738, weapon: 'hammer',     mount: false, shield: false, siegeBonus: 2.8 },
+  swordsman:      { id: 'swordsman',      name: 'Swordsman',      icon: '🗡️', cost: { gold: 100, food: 15 },            upkeepGold: 3,  upkeepFood: 1, killReward: 50,  hp: 100, stamina: 100, atk: 16, def: 6,  speed: 6.4,  range: 2.3, atkCooldown: 0.95, strongVs: 'Archers',            weakVs: 'Heavy Knights',   color: 0x6b7b8c, weapon: 'sword',      mount: false, shield: false },
+  shield_warrior: { id: 'shield_warrior', name: 'Shield Warrior', icon: '🛡️', cost: { gold: 115, food: 16 },            upkeepGold: 3,  upkeepFood: 1, killReward: 100, hp: 150, stamina: 95,  atk: 12, def: 13, speed: 5.5,  range: 2.2, atkCooldown: 1.15, strongVs: 'Archers',            weakVs: 'Spearmen',        color: 0x4b5d70, weapon: 'sword',      mount: false, shield: true },
+  archer:         { id: 'archer',         name: 'Archer',         icon: '🏹', cost: { gold: 120, food: 15 },            upkeepGold: 3,  upkeepFood: 1, killReward: 50,  hp: 78,  stamina: 100, atk: 14, def: 3,  speed: 6.1,  range: 28,  atkCooldown: 1.6,  strongVs: 'Spearmen',           weakVs: 'Horse Cavalry',   color: 0x3b6e4c, weapon: 'bow',        mount: false, shield: false },
+  spearman:       { id: 'spearman',       name: 'Spearman',       icon: '🔱', cost: { gold: 130, food: 16 },            upkeepGold: 3,  upkeepFood: 1, killReward: 50,  hp: 112, stamina: 100, atk: 18, def: 7,  speed: 5.9,  range: 3.4, atkCooldown: 1.1,  strongVs: 'Horse Cavalry',      weakVs: 'Archers',         color: 0x7c6a4a, weapon: 'spear',      mount: false, shield: false },
+  heavy_knight:   { id: 'heavy_knight',   name: 'Heavy Knight',   icon: '🦾', cost: { gold: 250, food: 25, iron: 6 },   upkeepGold: 6,  upkeepFood: 2, killReward: 200, hp: 215, stamina: 90,  atk: 25, def: 16, speed: 5.0,  range: 2.5, atkCooldown: 1.25, strongVs: 'Swordsmen',          weakVs: 'Siege Engineers', color: 0x9aa4b2, weapon: 'greatsword', mount: false, shield: true },
+  cavalry:        { id: 'cavalry',        name: 'Horse Cavalry',  icon: '🐎', cost: { gold: 350, food: 32, iron: 8 },   upkeepGold: 8,  upkeepFood: 3, killReward: 200, hp: 185, stamina: 130, atk: 27, def: 10, speed: 11.4, range: 3.2, atkCooldown: 1.15, strongVs: 'Archers',            weakVs: 'Spearmen',        color: 0x8b5a2b, weapon: 'spear',      mount: true,  shield: false },
+  elite_guard:    { id: 'elite_guard',    name: 'Elite Guard',    icon: '👑', cost: { gold: 500, food: 35, iron: 12 },  upkeepGold: 10, upkeepFood: 3, killReward: 500, hp: 245, stamina: 120, atk: 30, def: 18, speed: 6.2,  range: 2.6, atkCooldown: 0.92, strongVs: 'All Infantry',       weakVs: 'Massed Archers',  color: 0xc9a227, weapon: 'sword',      mount: false, shield: true },
+  siege_engineer: { id: 'siege_engineer', name: 'Siege Engineer', icon: '💣', cost: { gold: 300, food: 22, wood: 20 },  upkeepGold: 6,  upkeepFood: 2, killReward: 200, hp: 120, stamina: 95,  atk: 42, def: 5,  speed: 4.8,  range: 3.0, atkCooldown: 1.9,  strongVs: 'Castle Gates/Walls', weakVs: 'Cavalry',         color: 0x5c4738, weapon: 'hammer',     mount: false, shield: false, siegeBonus: 2.8 },
 };
 
 KOW.ARMY_COMMANDS = [
