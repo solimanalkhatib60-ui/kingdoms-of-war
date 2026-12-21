@@ -197,6 +197,13 @@ KOW.Army = (function () {
     if (!def || !scene) return null;
     const maxCap = KOW.GRAPHICS_PRESETS[KOW.Game ? KOW.Game.getGraphicsQuality() : 'medium'].maxSoldiers;
     if (soldiers.length >= maxCap) return null;
+    // Prevent overcrowding in one spot (controlled local density limit)
+    let localCount = 0;
+    for (let i = 0; i < soldiers.length; i++) {
+      const o = soldiers[i];
+      if (o.state !== 'defeated' && o.faction === factionId && Math.hypot(o.x - x, o.z - z) < 30) localCount++;
+    }
+    if (localCount >= 28) return null;
 
     const y = KOW.World.getHeight(x, z);
     const mesh = buildSoldierMesh(def, faction.color);
@@ -417,7 +424,9 @@ KOW.Army = (function () {
     return null;
   }
 
+  let lodFrame = 0;
   function update(dt) {
+    lodFrame++;
     const pp = KOW.Player ? KOW.Player.getPosition() : { x: 0, z: 72 };
     const home = KOW.Castle ? KOW.Castle.getPlayerHomeOrCamp() : { x: 0, z: 95 };
     for (const se of siegeEngines) if (se.cooldown > 0) se.cooldown = Math.max(0, se.cooldown - dt);
