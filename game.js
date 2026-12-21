@@ -8,6 +8,7 @@ KOW.Game = (function () {
   let running = false;
   let lastTime = 0;
   let hudAccum = 0;
+  let perfFrames = 0, perfAccum = 0, lowFpsStreak = 0;
   const keys = {};
   const input = { moveX: 0, moveY: 0, lookDX: 0, lookDY: 0, sprint: false, jump: false, block: false };
 
@@ -263,9 +264,28 @@ KOW.Game = (function () {
     renderer.render(scene, camera);
 
     hudAccum += dt;
-    if (hudAccum >= 0.12) {
+    if (hudAccum >= 0.15) {
       hudAccum = 0;
       KOW.UI.updateHUD();
+    }
+    // Adaptive performance guard (smooth FPS on Android tablets / Galaxy Tab A8)
+    if (running) {
+      perfFrames++; perfAccum += dt;
+      if (perfFrames >= 60) {
+        const avgFps = perfFrames / Math.max(0.01, perfAccum);
+        perfFrames = 0; perfAccum = 0;
+        if (avgFps < 24 && graphicsQuality !== 'low') {
+          lowFpsStreak++;
+          if (lowFpsStreak >= 2) {
+            lowFpsStreak = 0;
+            const nextQ = graphicsQuality === 'ultra' ? 'high' : graphicsQuality === 'high' ? 'medium' : 'low';
+            setGraphicsQuality(nextQ);
+            if (KOW.UI) KOW.UI.toast(`Auto-Performance: switched graphics to ${nextQ.toUpperCase()} (${Math.round(avgFps)} FPS)`, 'info');
+          }
+        } else {
+          lowFpsStreak = 0;
+        }
+      }
     }
   }
 
