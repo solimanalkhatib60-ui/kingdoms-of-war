@@ -127,9 +127,9 @@ function defaultKingdomState(def) {
     buildings: ['keep', 'gate', 'barracks'],
     diplomacy,
     army: {
-      count: def.id === 'player' ? 28 : 16,
+      count: 10,
       wounded: 0,
-      cap: def.id === 'player' ? 60 : 38,
+      cap: 50,
       x: home.x,
       z: home.z,
       targetX: home.x,
@@ -809,7 +809,7 @@ io.on('connection', (socket) => {
     const k = currentRoom.kingdoms[assignedKingdomId];
     if (!k) return;
     k.buildings.push(String(buildingType || 'wall').slice(0, 24));
-    if (buildingType === 'barracks') k.army.cap = Math.min(80, k.army.cap + 6);
+    if (buildingType === 'barracks') k.army.cap = Math.min(50, k.army.cap);
     k.lastAction = `Built ${buildingType}`;
     persistRoom(currentRoom);
   });
