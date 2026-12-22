@@ -15,6 +15,7 @@ KOW.Multiplayer = (function () {
   const remotePlayers = new Map();
   const remoteAIArmies = new Map();
   let syncTimer = 0;
+  let spawnSynced = false;
 
   function init(threeScene) {
     scene = threeScene;
@@ -170,6 +171,17 @@ KOW.Multiplayer = (function () {
     socket.on('world_state_sync', (state) => {
       if (!state) return;
       assignedKingdomId = state.assignedKingdomId || null;
+      spawnSynced = true;
+      if (state.spawn && KOW.Player && KOW.Player.state) {
+        KOW.Player.state.x = Number(state.spawn.x) || 0;
+        KOW.Player.state.z = Number(state.spawn.z) || 0;
+        if (state.spawn.yaw !== undefined) KOW.Player.state.yaw = Number(state.spawn.yaw);
+        const sy = KOW.World ? KOW.World.getHeight(KOW.Player.state.x, KOW.Player.state.z) : 2.2;
+        KOW.Player.state.y = sy;
+      }
+      if (state.color !== undefined && KOW.Player && KOW.Player.setLocalColor) {
+        KOW.Player.setLocalColor(state.color);
+      }
       if (state.castleOwners && KOW.Castle) {
         for (const [castleId, info] of Object.entries(state.castleOwners)) {
           const c = KOW.Castle.castles.find((x) => x.id === castleId);
@@ -236,6 +248,19 @@ KOW.Multiplayer = (function () {
       upsertRemotePlayer(p);
     });
 
+    socket.on('remote_attack', (atk) => {
+      if (!atk || !socket || atk.id === socket.id || !KOW.Player) return;
+      const pp = KOW.Player.getPosition();
+      const d = Math.hypot(pp.x - (atk.x || 0), pp.z - (atk.z || 0));
+      const hitRange = Math.max(3.2, Number(atk.range) || 4.0);
+      if (d <= hitRange) {
+        const dmg = Math.max(5, Math.min(80, Number(atk.dmg) || 24));
+        if (KOW.Player.damage) KOW.Player.damage(dmg, 'Rival Player');
+        if (KOW.Combat) KOW.Combat.spawnDustBurst(pp.x, pp.y + 1.2, pp.z, 6, 0xfbbf24);
+        if (KOW.Audio) KOW.Audio.swordHit();
+      }
+    });
+
     socket.on('player_left', (id) => {
       const rp = remotePlayers.get(id);
       if (rp && scene) { scene.remove(rp.mesh); remotePlayers.delete(id); }
@@ -256,7 +281,7 @@ KOW.Multiplayer = (function () {
     if (!scene) return;
     let rp = remotePlayers.get(p.id);
     if (!rp) {
-      const mesh = KOW.Player.buildWarriorMesh(p.color || 0xeab308);
+      const mesh = KOW.Player.buildWarriorMesh(p.color || 0xeab308, true);
       mesh.position.set(p.x || 0, p.y || 2.2, p.z || 0);
       scene.add(mesh);
       rp = { id: p.id, name: p.username || 'Rival', mesh, targetX: p.x, targetY: p.y, targetZ: p.z, yaw: p.yaw || 0 };
@@ -274,7 +299,7 @@ KOW.Multiplayer = (function () {
     for (const m of remoteAIArmies.values()) {
       m.mesh.position.lerp(new THREE.Vector3(m.tx, m.ty, m.tz), Math.min(1, dt * 4));
     }
-    if (!connected || !socket || !KOW.Player) return;
+    if (!connected || !socket || !spawnSynced || !KOW.Player) return;
     syncTimer += dt;
     if (syncTimer >= 0.08) {
       syncTimer = 0;
