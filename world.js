@@ -1,5 +1,5 @@
 // ============================================================================
-// KINGDOMS OF WAR — 3D Open World (Terrain, Rivers, Bridges, Roads, Sky, Weather)
+// KINGDOMS OF WAR — 3D Open World (Realistic Waves, Ripples & Depth)
 // ============================================================================
 
 KOW.World = (function () {
@@ -9,15 +9,17 @@ KOW.World = (function () {
   let hemiLight = null;
   let rainPoints = null;
   let waterMesh = null;
+  let waterBasePos = null;
   let treesGroup = null;
-  let weatherMode = 'clear'; // 'clear' | 'rain' | 'fog'
-  let timeOfDay = 0.28; // 0..1 (0.25 morning, 0.5 noon, 0.75 dusk, 0.0 midnight)
+  let weatherMode = 'clear';
+  let timeOfDay = 0.28;
   let baseFogDensity = 0.002;
+  let waveTimer = 0;
+  const ripples = []; // Interactive ripple rings around player/soldiers
   const ruinsPos = { x: -72, z: 32 };
   const villagePos = { x: 64, z: 48 };
   const bridgePositions = [{ x: 0, z: 0 }];
 
-  // Deterministic heightmap function used by BOTH rendering and physics!
   function getTerrainOnlyHeight(x, z) {
     for (const s of KOW.KINGDOM_SITES) {
       const dx = x - s.x;
@@ -40,7 +42,6 @@ KOW.World = (function () {
     return false;
   }
 
-  // Real walkable collision height (includes bridge decks & smooth entry ramps!)
   function getHeight(x, z) {
     const terrainH = getTerrainOnlyHeight(x, z);
     for (const b of bridgePositions) {
@@ -58,21 +59,24 @@ KOW.World = (function () {
     return terrainH;
   }
 
+  function getWaterDepth(x, z) {
+    if (isOnBridge(x, z)) return 0;
+    const h = getTerrainOnlyHeight(x, z);
+    return Math.max(0, KOW.CONFIG.WATER_LEVEL - h);
+  }
+
   function isWater(x, z) {
-    if (isOnBridge(x, z)) return false;
-    return getTerrainOnlyHeight(x, z) < KOW.CONFIG.WATER_LEVEL - 0.15;
+    return getWaterDepth(x, z) > 0.15;
   }
 
   function rawTerrainHeight(x, z) {
     const r = Math.hypot(x, z);
-    // Gentle rolling valley floor
     let h =
       Math.sin(x * 0.018) * Math.cos(z * 0.018) * 3.8 +
       Math.sin(x * 0.045 + 1.2) * Math.sin(z * 0.041) * 1.4 +
       Math.cos((x + z) * 0.012) * 2.1 +
       1.8;
 
-    // Winding central river around z = 12 * sin(x * 0.014)
     const riverZ = Math.sin(x * 0.014) * 22;
     const distRiver = Math.abs(z - riverZ);
     if (distRiver < 17) {
@@ -81,14 +85,12 @@ KOW.World = (function () {
       h -= carve * 4.4;
     }
 
-    // Small scenic lake west-south
     const dLake = Math.hypot(x + 76, z - 56);
     if (dLake < 28) {
       const t = 1 - dLake / 28;
       h -= t * t * 5.2;
     }
 
-    // Outer mountain ring for world boundary
     if (r > 740) {
       const m = Math.min(1, (r - 740) / 140);
       const peak =
@@ -116,24 +118,23 @@ KOW.World = (function () {
       const y = getHeight(x, z);
       pos.setY(i, y);
 
-      // Roads connecting castles cross through center
       const onNSRoad = Math.abs(x) < 4.8 && z > -560 && z < 620;
       const onEWRoad = Math.abs(z + 15) < 4.8 && x > -640 && x < 640;
 
       if (y < KOW.CONFIG.WATER_LEVEL + 0.12) {
-        c.setHex(0xa89262); // Warm riverbed sand
+        c.setHex(0xa89262);
       } else if (onNSRoad || onEWRoad) {
-        c.setHex(0xbda785); // Clean stone dirt road
+        c.setHex(0xbda785);
       } else if (y > 17) {
-        c.setHex(0xf1f5f9); // Crisp snow peaks
+        c.setHex(0xf1f5f9);
       } else if (y > 9.5) {
-        c.setHex(0x7c858e); // Slate mountain rock
+        c.setHex(0x7c858e);
       } else if (y < KOW.CONFIG.WATER_LEVEL + 0.95) {
-        c.setHex(0xd8c48c); // Golden shoreline beach
+        c.setHex(0xd8c48c);
       } else {
         const shade = (Math.sin(x * 0.065) + Math.cos(z * 0.065)) * 0.045;
         const micro = Math.sin(x * 0.19 + z * 0.14) * 0.022;
-        c.setRGB(0.27 + shade + micro, 0.54 + shade * 1.2 + micro, 0.22 + shade * 0.55); // Vibrant sunlit meadow
+        c.setRGB(0.27 + shade + micro, 0.54 + shade * 1.2 + micro, 0.22 + shade * 0.55);
       }
       colors[i * 3] = c.r;
       colors[i * 3 + 1] = c.g;
@@ -155,14 +156,22 @@ KOW.World = (function () {
 
   function buildWater() {
     const size = KOW.CONFIG.WORLD_SIZE * 1.15;
-    const geo = new THREE.PlaneGeometry(size, size, 32, 32);
+    const gq = (KOW.Game && KOW.Game.getGraphicsQuality) ? KOW.Game.getGraphicsQuality() : 'medium';
+    const segs = gq === 'low' ? 28 : gq === 'ultra' ? 48 : 36;
+    const geo = new THREE.PlaneGeometry(size, size, segs, segs);
     geo.rotateX(-Math.PI / 2);
+
+    waterBasePos = new Float32Array(geo.attributes.position.array.length);
+    waterBasePos.set(geo.attributes.position.array);
+
     const mat = new THREE.MeshStandardMaterial({
       color: 0x168aad,
-      roughness: 0.14,
-      metalness: 0.34,
+      emissive: 0x052c3d,
+      emissiveIntensity: 0.25,
+      roughness: 0.12,
+      metalness: 0.38,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.76,
       side: THREE.DoubleSide,
       depthWrite: false,
       polygonOffset: true,
@@ -177,6 +186,28 @@ KOW.World = (function () {
     scene.add(waterMesh);
   }
 
+  // Shared ripple ring geometry to keep zero GC stutter
+  let _rippleGeo = null;
+  function addRipple(x, z, strength = 1.0) {
+    if (!scene || ripples.length > 24) return;
+    if (!_rippleGeo) {
+      _rippleGeo = new THREE.RingGeometry(0.32, 0.48, 20);
+      _rippleGeo.rotateX(-Math.PI / 2);
+    }
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xe0f7ff,
+      transparent: true,
+      opacity: 0.58 * Math.min(1, strength),
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(_rippleGeo, mat);
+    mesh.position.set(x, KOW.CONFIG.WATER_LEVEL + 0.08, z);
+    mesh.renderOrder = 3;
+    scene.add(mesh);
+    ripples.push({ mesh, age: 0, maxAge: 1.05, speed: 1.8 + strength * 1.1 });
+  }
+
   function addBridge(x, z, rotY) {
     const g = new THREE.Group();
     const stone = new THREE.MeshStandardMaterial({ color: 0x7e7a72, roughness: 0.88 });
@@ -186,7 +217,6 @@ KOW.World = (function () {
     deck.receiveShadow = true;
     g.add(deck);
 
-    // Side parapets & arched stone piers
     [-4.9, 4.9].forEach((px) => {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.4, 28), stone);
       rail.position.set(px, 3.2, 0);
@@ -225,7 +255,7 @@ KOW.World = (function () {
       const z = (rand() - 0.5) * 1450;
       const y = getHeight(x, z);
       if (y < KOW.CONFIG.WATER_LEVEL + 0.9 || y > 13.5) continue;
-      if (Math.abs(x) < 10 || Math.abs(z + 15) < 10) continue; // Keep roads clear
+      if (Math.abs(x) < 10 || Math.abs(z + 15) < 10) continue;
       let nearCastle = false;
       for (const s of KOW.KINGDOM_SITES) {
         if (Math.hypot(x - s.x, z - s.z) < 42) { nearCastle = true; break; }
@@ -269,7 +299,6 @@ KOW.World = (function () {
     const plasterMat = new THREE.MeshStandardMaterial({ color: 0xd8cdb8, roughness: 0.88 });
     const roofMat = new THREE.MeshStandardMaterial({ color: 0x7b3e2e, roughness: 0.82 });
 
-    // Small medieval village near east crossroads
     const offsets = [[-8, -5, 0.2], [8, -6, -0.4], [-6, 8, 1.4], [10, 7, 2.2]];
     offsets.forEach(([ox, oz, ry]) => {
       const hx = villagePos.x + ox;
@@ -291,7 +320,6 @@ KOW.World = (function () {
       scene.add(house);
     });
 
-    // Abandoned watchtower ruins (Mission POI)
     const ry = getHeight(ruinsPos.x, ruinsPos.z);
     const ruin = new THREE.Group();
     const tower = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.8, 9.5, 8, 1, false, 0, Math.PI * 1.45), stoneMat);
@@ -303,7 +331,6 @@ KOW.World = (function () {
       rock.position.set(Math.cos(i * 1.6) * 4.2, 0.6, Math.sin(i * 1.6) * 4.2);
       ruin.add(rock);
     }
-    // Glowing golden chest beacon
     const beacon = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.9, 0),
       new THREE.MeshBasicMaterial({ color: 0xf2c94c })
@@ -336,7 +363,6 @@ KOW.World = (function () {
     baseFogDensity = preset.fogDensity;
     scene.fog = new THREE.FogExp2(0xbae6fd, baseFogDensity);
 
-    // Lights
     hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x557c3e, 0.92);
     scene.add(hemiLight);
 
@@ -360,7 +386,6 @@ KOW.World = (function () {
 
     buildTerrain(preset);
     buildWater();
-    // Stone bridge where N-S road crosses winding river
     addBridge(0, 0, 0);
     buildTrees(preset.treeCount);
     buildVillageAndRuins();
@@ -368,7 +393,6 @@ KOW.World = (function () {
   }
 
   function update(dt, playerPos) {
-    // Dynamic Day / Night cycle
     timeOfDay = (timeOfDay + dt / KOW.CONFIG.DAY_LENGTH_SEC) % 1;
     const angle = timeOfDay * Math.PI * 2;
     const sunElev = Math.sin(angle);
@@ -379,11 +403,10 @@ KOW.World = (function () {
     moonLight.intensity = sunElev < 0.05 ? 0.42 : 0.08;
     hemiLight.intensity = 0.28 + Math.max(0, sunElev) * 0.55;
 
-    // Sky & fog color blend
     const sky = new THREE.Color();
     if (sunElev > 0.25) sky.setHex(weatherMode === 'rain' ? 0x5f6e7c : 0x87b4d9);
-    else if (sunElev > -0.05) sky.setHex(0xd48b5c); // Sunset / dawn amber
-    else sky.setHex(0x131d2e); // Moonlit night
+    else if (sunElev > -0.05) sky.setHex(0xd48b5c);
+    else sky.setHex(0x131d2e);
     scene.background = sky;
     if (scene.fog) {
       scene.fog.color.copy(sky);
@@ -392,12 +415,42 @@ KOW.World = (function () {
         weatherMode === 'rain' ? baseFogDensity * 1.65 : baseFogDensity;
     }
 
-    // Subtle water shimmer
-    if (waterMesh) {
-      waterMesh.position.y = KOW.CONFIG.WATER_LEVEL + Math.sin(performance.now() * 0.0016) * 0.06;
+    // Realistic gentle 3D wave animation (throttled lightly for smooth FPS)
+    if (waterMesh && waterBasePos) {
+      waveTimer += dt;
+      const t = performance.now() * 0.0018;
+      const posAttr = waterMesh.geometry.attributes.position;
+      const arr = posAttr.array;
+      for (let i = 0; i < posAttr.count; i++) {
+        const idx = i * 3;
+        const bx = waterBasePos[idx];
+        const bz = waterBasePos[idx + 2];
+        const wave =
+          Math.sin(bx * 0.055 + t * 1.4) * 0.11 +
+          Math.cos(bz * 0.048 + t * 1.1) * 0.09 +
+          Math.sin((bx + bz) * 0.09 - t * 1.8) * 0.04;
+        arr[idx + 1] = wave;
+      }
+      posAttr.needsUpdate = true;
+      waterMesh.position.y = KOW.CONFIG.WATER_LEVEL;
     }
 
-    // Rain particle update following player
+    // Update interactive water ripples
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const rp = ripples[i];
+      rp.age += dt;
+      const k = rp.age / rp.maxAge;
+      if (k >= 1) {
+        scene.remove(rp.mesh);
+        rp.mesh.material.dispose();
+        ripples.splice(i, 1);
+      } else {
+        const sc = 1 + rp.age * rp.speed;
+        rp.mesh.scale.set(sc, sc, sc);
+        rp.mesh.material.opacity = (1 - k) * 0.56;
+      }
+    }
+
     if (rainPoints && weatherMode === 'rain') {
       rainPoints.visible = true;
       rainPoints.position.set(playerPos.x, 0, playerPos.z);
@@ -411,7 +464,6 @@ KOW.World = (function () {
       rainPoints.visible = false;
     }
 
-    // Rotate ruins beacon
     const beacon = scene.getObjectByName('ruins_beacon');
     if (beacon) {
       beacon.rotation.y += dt * 1.6;
@@ -423,8 +475,10 @@ KOW.World = (function () {
     init,
     update,
     getHeight,
+    getWaterDepth,
     isWater,
     isOnBridge,
+    addRipple,
     setWeather(mode) { weatherMode = mode; },
     getWeather() { return weatherMode; },
     getTimeOfDay() { return timeOfDay; },
