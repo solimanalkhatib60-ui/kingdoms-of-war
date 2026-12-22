@@ -38,7 +38,8 @@ KOW.UI = (function () {
     setTxt('res-gold', r.gold); setTxt('res-wood', r.wood); setTxt('res-stone', r.stone);
     setTxt('res-iron', r.iron); setTxt('res-food', r.food); setTxt('res-weapons', r.weapons);
     setTxt('res-armor', r.armor);
-    setTxt('hud-army-count', KOW.Army.getPlayerSoldierCount());
+    const _pCap = KOW.CONFIG.MAX_PLAYER_SOLDIERS || 50;
+    setTxt('hud-army-count', `${KOW.Army.getPlayerSoldierCount()}/${_pCap}`);
     setTxt('hud-injured-count', KOW.Army.getInjuredCount());
     setTxt('hud-kills', p.kills);
     setTxt('hud-weapon-label', p.weapon.toUpperCase());
@@ -227,11 +228,11 @@ KOW.UI = (function () {
       row.innerHTML = `
         <div><strong style="display:inline-flex;align-items:center;gap:6px;"><span style="width:10px;height:10px;border-radius:2px;background:${hex};display:inline-block;"></span>${c.name}</strong><div class="muted">Kingdom: ${ownerLabel} • Walls: ${ch.pct}% • Control: ${Math.round(c.captureProgress)}%</div></div>
         <div class="btn-group">
-          <button class="btn-sm" data-act="march">🎯 March Army</button>
+          <button class="btn-sm" data-act="march">${c.faction === 'player' ? '🛡️ Rally Army' : '⚔️ Siege Castle'}</button>
         </div>
       `;
       row.querySelector('[data-act="march"]').onclick = () => {
-        KOW.Army.issueCommand('target', { x: c.x, z: c.z });
+        KOW.Army.issueCommand('target', { x: c.x, z: c.z }, c.faction !== 'player' ? c.id : null);
         closeModal();
       };
       info.appendChild(row);
@@ -313,7 +314,7 @@ KOW.UI = (function () {
     const hdr = document.createElement('div');
     hdr.className = 'muted';
     hdr.style.marginBottom = '8px';
-    hdr.textContent = `Active Soldiers: ${KOW.Army.getPlayerSoldierCount()} | Injured / Recovering: ${wounded.length} | Recovered Total: ${KOW.Army.getHealedTotal()}`;
+    hdr.textContent = `Active Soldiers: ${KOW.Army.getPlayerSoldierCount()}/${KOW.CONFIG.MAX_PLAYER_SOLDIERS || 50} | Injured / Recovering: ${wounded.length} | Recovered Total: ${KOW.Army.getHealedTotal()}`;
     list.appendChild(hdr);
 
     if (wounded.length === 0) {
@@ -397,7 +398,14 @@ KOW.UI = (function () {
   function renderArmyMenu() {
     const grid = document.getElementById('army-grid');
     if (!grid) return;
+    const cap = KOW.CONFIG.MAX_PLAYER_SOLDIERS || 50;
+    const cur = KOW.Army ? KOW.Army.getPlayerSoldierCount() : 0;
+    const isFull = cur >= cap;
     grid.innerHTML = '';
+    const hdr = document.createElement('div');
+    hdr.style.cssText = 'grid-column:1 / -1;padding:8px 12px;border-radius:8px;background:rgba(15,23,42,0.85);border:1px solid ' + (isFull ? '#ef4444' : '#f4d06f') + ';display:flex;justify-content:space-between;align-items:center;font-weight:700;';
+    hdr.innerHTML = `<span>Your Army Capacity: <strong style="color:${isFull ? '#f87171' : '#f4d06f'};">${cur}/${cap}</strong></span><span style="font-size:0.8rem;color:#cbd5e1;">${isFull ? 'Your army is full (50/50).' : (cap - cur) + ' slots available'}</span>`;
+    grid.appendChild(hdr);
     for (const def of Object.values(KOW.SOLDIERS)) {
       const costStr = Object.entries(def.cost).map(([k, v]) => `${v} ${k}`).join(', ');
       const card = document.createElement('div');
@@ -407,12 +415,13 @@ KOW.UI = (function () {
         <div class="card-stats">HP ${def.hp} • ATK ${def.atk} • DEF ${def.def} • SPD ${def.speed}</div>
         <div class="card-effect">Strong vs: ${def.strongVs} | Weak vs: ${def.weakVs}</div>
         <div class="card-cost">${costStr}</div>
-        <button class="btn-gold">Recruit</button>
+        <button class="btn-gold"${isFull ? ' disabled style="opacity:0.5;cursor:not-allowed;"' : ''}>${isFull ? 'Army Full (50/50)' : 'Recruit'}</button>
       `;
       card.querySelector('button').onclick = () => {
         const res = KOW.Economy.recruitSoldier(def.id);
         toast(res.msg, res.ok ? 'good' : 'warn');
         updateHUD();
+        renderArmyMenu();
       };
       grid.appendChild(card);
     }
