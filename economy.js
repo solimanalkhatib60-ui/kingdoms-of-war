@@ -193,7 +193,7 @@ KOW.Economy = (function () {
     const curCount = KOW.Army ? KOW.Army.getPlayerSoldierCount() : 0;
     const cap = getRecruitmentCap();
     if (curCount >= cap) {
-      return { ok: false, msg: `Maximum army limit reached (${curCount}/${cap} soldiers).` };
+      return { ok: false, msg: `Your army is full (${cap}/${cap}).` };
     }
 
     if (!canAfford(def.cost)) {
@@ -220,7 +220,7 @@ KOW.Economy = (function () {
       resources.iron = Math.min(getStorageCap(), resources.iron + (def.cost.iron || 0));
       resources.wood = Math.min(getStorageCap(), resources.wood + (def.cost.wood || 0));
       treasury.recruitExpenses = Math.max(0, treasury.recruitExpenses - (def.cost.gold || 0));
-      return { ok: false, msg: 'Local area army limit reached for current graphics preset.' };
+      return { ok: false, msg: `Your army is full (${KOW.Army ? KOW.Army.getPlayerSoldierCount() : curCount}/${cap}).` };
     }
     if (KOW.Multiplayer && KOW.Multiplayer.isConnected()) KOW.Multiplayer.sendRecruit(1);
     if (KOW.Audio) KOW.Audio.uiClick();
@@ -230,7 +230,7 @@ KOW.Economy = (function () {
       recMission.progress = count;
       if (count >= recMission.target) completeMission(recMission);
     }
-    return { ok: true, msg: `${def.name} recruited (-${def.cost.gold} gold, -${def.cost.food || 0} food).` };
+    return { ok: true, msg: `${def.name} recruited! Army: ${count}/${cap} (-${def.cost.gold} gold, -${def.cost.food || 0} food).` };
   }
 
   function advanceMission(type, amount = 1) {
