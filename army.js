@@ -239,6 +239,14 @@ KOW.Army = (function () {
     const def = KOW.SOLDIERS[typeId];
     const faction = KOW.FACTIONS.find((f) => f.id === factionId) || KOW.FACTIONS[0];
     if (!def || !scene) return null;
+    const maxPlayerCap = KOW.CONFIG.MAX_PLAYER_SOLDIERS || 50;
+    if (factionId === 'player') {
+      let playerAlive = 0;
+      for (let i = 0; i < soldiers.length; i++) {
+        if (soldiers[i].faction === 'player' && soldiers[i].state !== 'defeated') playerAlive++;
+      }
+      if (playerAlive >= maxPlayerCap) return null;
+    }
     const maxCap = KOW.GRAPHICS_PRESETS[KOW.Game ? KOW.Game.getGraphicsQuality() : 'medium'].maxSoldiers;
     if (soldiers.length >= maxCap) return null;
     // Prevent overcrowding in one spot (controlled local density limit)
@@ -247,7 +255,8 @@ KOW.Army = (function () {
       const o = soldiers[i];
       if (o.state !== 'defeated' && o.faction === factionId && Math.hypot(o.x - x, o.z - z) < 30) localCount++;
     }
-    if (localCount >= 28) return null;
+    const localLimit = factionId === 'player' ? maxPlayerCap : 28;
+    if (localCount >= localLimit) return null;
 
     const y = KOW.World.getHeight(x, z);
     const mesh = buildSoldierMesh(def, faction.color);
@@ -342,31 +351,30 @@ KOW.Army = (function () {
     soldiers.length = 0;
     siegeEngines.length = 0;
 
-    // Starting Royal Valoria Army (16 soldiers INCLUDING a Field Healer!)
-    // King's Larger Royal Starting Army (28 soldiers!)
+    // Starting Royal Valoria Army: EXACTLY 10 soldiers (max recruitable cap: 50)
     const startArmy = [
-      'shield_warrior','shield_warrior','shield_warrior','shield_warrior','shield_warrior',
-      'swordsman','swordsman','swordsman','swordsman','swordsman',
-      'spearman','spearman','spearman','spearman',
-      'archer','archer','archer','archer','archer',
-      'heavy_knight','heavy_knight','heavy_knight',
-      'cavalry','cavalry','cavalry',
-      'elite_guard','elite_guard','siege_engineer',
+      'shield_warrior','shield_warrior',
+      'swordsman','swordsman',
+      'spearman','spearman',
+      'archer','archer',
+      'heavy_knight','cavalry',
     ];
-    startArmy.forEach((t, i) => spawnSoldier(t, 'player', -10 + (i % 6) * 3.8, 146 - Math.floor(i / 6) * 4.2));
+    startArmy.forEach((t, i) => spawnSoldier(t, 'player', -8 + (i % 5) * 3.8, 146 - Math.floor(i / 5) * 4.2));
 
-    // Garrisons across all 20 castles (larger army for the King, balanced defenders everywhere!)
-    KOW.KINGDOM_SITES.forEach((site, idx) => {
+    // Castle Garrisons: EXACTLY 10 soldiers per castle
+    const castleGarrison = [
+      'shield_warrior','shield_warrior',
+      'swordsman','swordsman','swordsman',
+      'spearman','spearman',
+      'archer','archer',
+      'heavy_knight',
+    ];
+    KOW.KINGDOM_SITES.forEach((site) => {
       if (site.id === 'site_player') return;
-      const garrison = idx < 4
-        ? ['swordsman','swordsman','shield_warrior','shield_warrior','archer','spearman','heavy_knight']
-        : ['swordsman','shield_warrior','archer','spearman'];
-      garrison.forEach((t, i) => {
-        spawnSoldier(t, site.faction, site.x - 6 + (i % 4) * 3.8, site.z + Math.floor(i / 4) * 3.5);
+      castleGarrison.forEach((t, i) => {
+        spawnSoldier(t, site.faction, site.x - 8 + (i % 5) * 3.8, site.z + Math.floor(i / 5) * 3.8);
       });
     });
-
-    ['swordsman','swordsman','archer','spearman'].forEach((t, i) => spawnSoldier(t, 'ironhold', -6 + i * 4, 118));
     spawnSiegeEngines();
   }
 
