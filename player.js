@@ -19,7 +19,7 @@ KOW.Player = (function () {
     climbing: false,
     swimming: false,
     splashTimer: 0,
-    hp: 1000, maxHp: 1000,
+    hp: 500, maxHp: 500,
     stamina: 100, maxStamina: 100,
     weapon: 'sword', // 'sword' | 'bow' | 'spear'
     mounted: false,
@@ -407,8 +407,7 @@ KOW.Player = (function () {
     // Passive HP trickle
     // King gradually recovers HP faster when out of immediate combat!
     const nearThreat = KOW.Army && KOW.Army.findNearestEnemy(state.x, state.z, 'player', 20);
-    if (state.hp < state.maxHp && !nearThreat) state.hp = Math.min(state.maxHp, state.hp + 18 * dt);
-    else if (state.hp < state.maxHp) state.hp = Math.min(state.maxHp, state.hp + 2.5 * dt);
+    if (state.hp < state.maxHp && !nearThreat) state.hp = Math.min(state.maxHp, state.hp + 6 * dt);
 
     // Check explore ruins mission
     if (Math.hypot(state.x - KOW.World.ruinsPos.x, state.z - KOW.World.ruinsPos.z) < 9) {
