@@ -34,11 +34,13 @@ KOW.Player = (function () {
     kills: 0,
   };
 
-  function buildWarriorMesh(colorHex) {
+  function buildWarriorMesh(colorHex, isRemote = false) {
+    const pRef = isRemote ? {} : parts;
     const g = new THREE.Group();
     const steel = new THREE.MeshStandardMaterial({ color: 0xb0b8c1, metalness: 0.72, roughness: 0.28 });
     const darkSteel = new THREE.MeshStandardMaterial({ color: 0x454d55, metalness: 0.65, roughness: 0.38 });
     const cloth = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.75 });
+    pRef.clothMat = cloth;
     const skin = new THREE.MeshStandardMaterial({ color: 0xe2bc9b, roughness: 0.75 });
     const gold = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.8, roughness: 0.25 });
     const wood = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.85 });
@@ -59,7 +61,7 @@ KOW.Player = (function () {
     cape.position.set(0, 1.25, -0.34);
     cape.rotation.x = 0.14;
     g.add(cape);
-    parts.cape = cape;
+    pRef.cape = cape;
 
     // Head + Plumed Knight Helmet
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), skin);
@@ -94,8 +96,8 @@ KOW.Player = (function () {
     shieldRim.rotation.y = Math.PI * 0.45;
     armL.add(shield);
     armL.add(shieldRim);
-    parts.shield = shield;
-    parts.armL = armL;
+    pRef.shield = shield;
+    pRef.armL = armL;
     g.add(armL);
 
     const armR = new THREE.Group();
@@ -119,7 +121,7 @@ KOW.Player = (function () {
     const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.28, 6), wood);
     grip.position.y = -0.08;
     swordGroup.add(grip);
-    parts.sword = swordGroup;
+    pRef.sword = swordGroup;
     armR.add(swordGroup);
 
     // Bow
@@ -130,7 +132,7 @@ KOW.Player = (function () {
     bowArc.rotation.z = -Math.PI / 2;
     bowGroup.add(bowArc);
     bowGroup.visible = false;
-    parts.bow = bowGroup;
+    pRef.bow = bowGroup;
     armR.add(bowGroup);
 
     // Spear
@@ -144,7 +146,7 @@ KOW.Player = (function () {
     tip.position.y = 2.3;
     spearGroup.add(tip);
     spearGroup.visible = false;
-    parts.spear = spearGroup;
+    pRef.spear = spearGroup;
     armR.add(spearGroup);
 
     // Woodcutter Axe
@@ -158,10 +160,10 @@ KOW.Player = (function () {
     axeHead.position.set(0.14, 1.02, 0);
     axeGroup.add(axeHead);
     axeGroup.visible = false;
-    parts.axe = axeGroup;
+    pRef.axe = axeGroup;
     armR.add(axeGroup);
 
-    parts.armR = armR;
+    pRef.armR = armR;
     g.add(armR);
 
     // Legs
@@ -172,7 +174,7 @@ KOW.Player = (function () {
     lShin.castShadow = true;
     legL.add(lShin);
     g.add(legL);
-    parts.legL = legL;
+    pRef.legL = legL;
 
     const legR = new THREE.Group();
     legR.position.set(0.18, 0.85, 0);
@@ -181,7 +183,7 @@ KOW.Player = (function () {
     rShin.castShadow = true;
     legR.add(rShin);
     g.add(legR);
-    parts.legR = legR;
+    pRef.legR = legR;
 
     return g;
   }
@@ -272,6 +274,7 @@ KOW.Player = (function () {
         'player',
         28 + state.level * 3
       );
+      if (KOW.Multiplayer) KOW.Multiplayer.sendAttack({ type: 'bow', x: state.x + fwdX * 14, z: state.z + fwdZ * 14, range: 6.5, dmg: 28 + state.level * 3, weapon: 'bow' });
     } else if (state.weapon === 'axe') {
       if (KOW.Audio) KOW.Audio.swordSwing();
       const tree = KOW.World && KOW.World.getNearestTree
@@ -292,13 +295,10 @@ KOW.Player = (function () {
       if (KOW.Audio) {
         state.weapon === 'spear' ? KOW.Audio.spearThrust() : KOW.Audio.swordSwing();
       }
-      KOW.Combat && KOW.Combat.playerMeleeStrike(
-        state.x + fwdX * (range * 0.55),
-        state.y + 1.2,
-        state.z + fwdZ * (range * 0.55),
-        range * 0.72,
-        dmg
-      );
+      const hx = state.x + fwdX * (range * 0.55);
+      const hz = state.z + fwdZ * (range * 0.55);
+      KOW.Combat && KOW.Combat.playerMeleeStrike(hx, state.y + 1.2, hz, range * 0.72, dmg);
+      if (KOW.Multiplayer) KOW.Multiplayer.sendAttack({ type: 'melee', x: hx, z: hz, range: range * 0.95, dmg, weapon: state.weapon });
     }
   }
 
@@ -503,6 +503,11 @@ KOW.Player = (function () {
     triggerDodge,
     damage,
     buildWarriorMesh,
+    setLocalColor(hex) {
+      if (hex !== undefined && parts.clothMat && parts.clothMat.color) {
+        parts.clothMat.color.setHex(Number(hex));
+      }
+    },
     getPosition() { return { x: state.x, y: state.y, z: state.z }; },
   };
 })();
