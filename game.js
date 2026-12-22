@@ -159,9 +159,36 @@ KOW.Game = (function () {
     if (tSel) tSel.onchange = (e) => KOW.World.setTimeOfDay(parseFloat(e.target.value));
     const mChk = document.getElementById('setting-mute');
     if (mChk) mChk.onchange = (e) => KOW.Audio.setMuted(e.target.checked);
+    const fsBtn = document.getElementById('btn-toggle-fullscreen');
+    const updateFsLabel = () => {
+      if (!fsBtn) return;
+      const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      fsBtn.textContent = isFs ? '✕ Exit Fullscreen (خروج من ملء الشاشة)' : '⛶ Fullscreen (ملء الشاشة)';
+    };
+    if (fsBtn) fsBtn.onclick = toggleFullscreen;
+    document.addEventListener('fullscreenchange', () => { updateFsLabel(); if (renderer && camera) { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); } });
+    document.addEventListener('webkitfullscreenchange', updateFsLabel);
+    updateFsLabel();
 
     setInterval(saveLocal, KOW.CONFIG.AUTOSAVE_MS);
     runStage(0);
+  }
+
+  function toggleFullscreen() {
+    try {
+      const el = document.documentElement;
+      const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      if (!isFs) {
+        if (el.requestFullscreen) el.requestFullscreen();
+        else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+        else if (KOW.UI) KOW.UI.toast('Fullscreen not supported in this browser view.', 'warn');
+      } else {
+        if (document.exitFullscreen) document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      }
+    } catch (_) {
+      if (KOW.UI) KOW.UI.toast('Unable to toggle fullscreen here.', 'warn');
+    }
   }
 
   function startGame() {
@@ -355,5 +382,6 @@ KOW.Game = (function () {
     detectAutoQuality,
     getGraphicsQuality() { return graphicsQuality; },
     saveLocal,
+    toggleFullscreen,
   };
 })();
