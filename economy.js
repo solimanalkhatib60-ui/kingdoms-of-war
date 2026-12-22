@@ -14,6 +14,7 @@ KOW.Economy = (function () {
     castleEarnings: 0,
     battleEarnings: 0,
     missionEarnings: 0,
+    marketEarnings: 0,
     recruitExpenses: 0,
     buildExpenses: 0,
     maintenanceExpenses: 0,
@@ -157,6 +158,7 @@ KOW.Economy = (function () {
         else if (category === 'castle') treasury.castleEarnings += added;
         else if (category === 'battle') treasury.battleEarnings += added;
         else if (category === 'mission') treasury.missionEarnings += added;
+        else if (category === 'market') treasury.marketEarnings = (treasury.marketEarnings || 0) + added;
       }
     }
   }
@@ -231,6 +233,38 @@ KOW.Economy = (function () {
       if (count >= recMission.target) completeMission(recMission);
     }
     return { ok: true, msg: `${def.name} recruited! Army: ${count}/${cap} (-${def.cost.gold} gold, -${def.cost.food || 0} food).` };
+  }
+
+  function sellResource(resKey, qty) {
+    const info = KOW.MARKET_PRICES && KOW.MARKET_PRICES[resKey];
+    if (!info) return { ok: false, msg: 'Resource cannot be sold.' };
+    const amount = Math.floor(Number(qty) || 0);
+    if (amount <= 0) return { ok: false, msg: 'Invalid quantity.' };
+    const have = Math.floor(resources[resKey] || 0);
+    if (have < amount) {
+      return { ok: false, msg: `Not enough ${resKey} (${have}/${amount}).` };
+    }
+    const earned = Math.round(amount * info.sellPerUnit);
+    resources[resKey] = Math.max(0, (resources[resKey] || 0) - amount);
+    addResources({ gold: earned }, 'market');
+    if (KOW.Audio) KOW.Audio.uiClick();
+    return { ok: true, earned, msg: `Sold ${amount} ${info.icon} for +${earned} 🪙!` };
+  }
+
+  function recruitMultiple(typeId, count) {
+    const n = Math.max(1, Math.min(10, Math.floor(Number(count) || 1)));
+    let hired = 0;
+    let lastMsg = '';
+    for (let i = 0; i < n; i++) {
+      const r = recruitSoldier(typeId);
+      if (!r.ok) { lastMsg = r.msg; break; }
+      hired++;
+      lastMsg = r.msg;
+    }
+    if (hired === 0) return { ok: false, hired: 0, msg: lastMsg };
+    const cap = getRecruitmentCap();
+    const cur = KOW.Army ? KOW.Army.getPlayerSoldierCount() : 0;
+    return { ok: true, hired, msg: hired > 1 ? `Recruited ${hired} soldiers! Army: ${cur}/${cap}` : lastMsg };
   }
 
   function advanceMission(type, amount = 1) {
@@ -387,6 +421,8 @@ KOW.Economy = (function () {
     getMorale() { return Math.round(morale); },
     buildBuilding,
     recruitSoldier,
+    recruitMultiple,
+    sellResource,
     advanceMission,
     update,
     diplomacy,
