@@ -30,10 +30,10 @@ KOW.AI_DIFFICULTIES = {
 };
 
 KOW.GRAPHICS_PRESETS = {
-  low:    { label: 'Low (Max Performance)',    pixelRatio: 0.9,  shadows: false, shadowMapSize: 512,  fogDensity: 0.0034, maxSoldiers: 140, treeCount: 160, rainCount: 100, viewDist: 300, antialias: false },
-  medium: { label: 'Medium (Balanced Tablet)', pixelRatio: 1.0,  shadows: false, shadowMapSize: 1024, fogDensity: 0.0032, maxSoldiers: 160, treeCount: 240, rainCount: 220, viewDist: 380, antialias: true },
-  high:   { label: 'High (Improved Visuals)',  pixelRatio: 1.25, shadows: true,  shadowMapSize: 1024, fogDensity: 0.0022, maxSoldiers: 190, treeCount: 360, rainCount: 420, viewDist: 500, antialias: true },
-  ultra:  { label: 'Ultra (Max Quality)',      pixelRatio: 1.5,  shadows: true,  shadowMapSize: 2048, fogDensity: 0.0015, maxSoldiers: 220, treeCount: 480, rainCount: 650, viewDist: 660, antialias: true },
+  low:    { label: 'Low (1GB RAM / Smooth)',   pixelRatio: 0.72, shadows: false, shadowMapSize: 512,  fogDensity: 0.0042, maxSoldiers: 90,  treeCount: 95,  rainCount: 40,  viewDist: 235, terrainSegs: 72,  antialias: false },
+  medium: { label: 'Medium (Balanced Tablet)', pixelRatio: 0.95, shadows: false, shadowMapSize: 1024, fogDensity: 0.0030, maxSoldiers: 140, treeCount: 190, rainCount: 160, viewDist: 340, terrainSegs: 100, antialias: true },
+  high:   { label: 'High (Crisp Visuals)',     pixelRatio: 1.2,  shadows: true,  shadowMapSize: 1024, fogDensity: 0.0022, maxSoldiers: 185, treeCount: 320, rainCount: 340, viewDist: 470, terrainSegs: 132, antialias: true },
+  ultra:  { label: 'Ultra (Max Quality)',      pixelRatio: 1.45, shadows: true,  shadowMapSize: 2048, fogDensity: 0.0015, maxSoldiers: 220, treeCount: 440, rainCount: 560, viewDist: 620, terrainSegs: 140, antialias: true },
 };
 
 KOW.APPEARANCE_POOL = {
