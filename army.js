@@ -667,7 +667,28 @@ KOW.Army = (function () {
       }
 
       if (s.faction === 'player') {
-        if (currentCommand === 'follow') { goalX = pp.x + Math.cos(pIdx * 1.0) * (4.5 + (pIdx % 3) * 2.3); goalZ = pp.z + Math.sin(pIdx * 1.0) * (4.5 + (pIdx % 3) * 2.3); }
+        if (currentCommand === 'follow') {
+          const distKingNow = Math.hypot(pp.x - s.x, pp.z - s.z);
+          const threatToKing = findNearestEnemy(pp.x, pp.z, 'player', 24);
+          const threatToSol = distKingNow < 28 ? findNearestEnemy(s.x, s.z, 'player', 16) : null;
+          if (distKingNow > 32) {
+            // King moved far away — sprint straight back to rejoin formation
+            goalX = pp.x + Math.cos(pIdx * 1.0) * 4.5;
+            goalZ = pp.z + Math.sin(pIdx * 1.0) * 4.5;
+          } else if (threatToKing) {
+            // Enemy came close to the King — immediately intercept & attack!
+            goalX = threatToKing.x;
+            goalZ = threatToKing.z;
+          } else if (threatToSol) {
+            // Defend nearby squadmates while staying close to the King
+            goalX = threatToSol.x;
+            goalZ = threatToSol.z;
+          } else {
+            // Calm escort formation neatly behind & around the King
+            goalX = pp.x + Math.cos(pIdx * 1.05) * (4.6 + (pIdx % 3) * 2.2);
+            goalZ = pp.z + Math.sin(pIdx * 1.05) * (4.6 + (pIdx % 3) * 2.2);
+          }
+        }
         else if (currentCommand === 'retreat' || currentCommand === 'protect') { goalX = home.x + ((pIdx % 6) - 2.5) * 3; goalZ = home.z + 16 + Math.floor(pIdx / 6) * 3; }
         else if (currentCommand === 'hold' || currentCommand === 'line') { goalX = s.holdX; goalZ = s.holdZ; }
         else if (currentCommand === 'defend') { goalX = pp.x + Math.cos(pIdx * 0.85) * 7.5; goalZ = pp.z + Math.sin(pIdx * 0.85) * 7.5; }
@@ -813,7 +834,7 @@ KOW.Army = (function () {
           s.prevX = s.x; s.prevZ = s.z;
           const inWaterS = KOW.World.isWater && KOW.World.isWater(s.x, s.z);
           const waterMult = inWaterS ? 0.52 : 1.0;
-          const speedMult = (s.faction === 'player' && currentCommand === 'charge') ? 1.32 : 1.0;
+          const speedMult = (s.faction === 'player' && (currentCommand === 'charge' || (currentCommand === 'follow' && dPlayer > 20))) ? 1.28 : 1.0;
           s.x += dirX * s.speed * speedMult * waterMult * dt;
           s.z += dirZ * s.speed * speedMult * waterMult * dt;
           s.yaw = Math.atan2(dirX, dirZ);
