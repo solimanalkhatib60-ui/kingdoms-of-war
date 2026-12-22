@@ -714,7 +714,8 @@ io.on('connection', (socket) => {
       yaw: Math.PI,
       weapon: 'sword',
       mounted: false,
-      hp: 1000,
+      hp: 500,
+      maxHp: 500,
     };
     room.players.set(socket.id, currentPlayer);
 
@@ -850,7 +851,7 @@ io.on('connection', (socket) => {
     currentPlayer.yaw = Number(data.yaw) || 0;
     currentPlayer.weapon = String(data.weapon || 'sword');
     currentPlayer.mounted = !!data.mounted;
-    currentPlayer.hp = Number(data.hp) || 1000;
+    currentPlayer.hp = Math.max(0, Math.min(500, data.hp !== undefined ? Number(data.hp) : 500));
     if (assignedKingdomId && currentRoom.kingdoms[assignedKingdomId]) {
       currentRoom.kingdoms[assignedKingdomId].army.x = currentPlayer.x;
       currentRoom.kingdoms[assignedKingdomId].army.z = currentPlayer.z;
