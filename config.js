@@ -10,7 +10,10 @@ KOW.CONFIG = {
   WATER_LEVEL: 0.4,
   GRAVITY: 26,
   DAY_LENGTH_SEC: 240,
-  MAX_SOLDIERS_LOCAL: 110,
+  MAX_SOLDIERS_LOCAL: 150,
+  START_PLAYER_SOLDIERS: 10,
+  CASTLE_GARRISON_COUNT: 10,
+  MAX_PLAYER_SOLDIERS: 50,
   SAVE_KEY: 'kingdoms_of_war_save_v3',
   AUTOSAVE_MS: 20000,
   NON_GRAPHIC_COMBAT: true, // Strictly no blood, gore, or dismemberment
@@ -27,10 +30,10 @@ KOW.AI_DIFFICULTIES = {
 };
 
 KOW.GRAPHICS_PRESETS = {
-  low:    { label: 'Low (Max Performance)',    pixelRatio: 0.75, shadows: false, shadowMapSize: 512,  fogDensity: 0.0046, maxSoldiers: 48,  treeCount: 140, rainCount: 100, viewDist: 250, antialias: false },
-  medium: { label: 'Medium (Balanced Tablet)', pixelRatio: 1.0,  shadows: false, shadowMapSize: 1024, fogDensity: 0.0032, maxSoldiers: 76,  treeCount: 240, rainCount: 220, viewDist: 380, antialias: true },
-  high:   { label: 'High (Improved Visuals)',  pixelRatio: 1.25, shadows: true,  shadowMapSize: 1024, fogDensity: 0.0022, maxSoldiers: 110, treeCount: 360, rainCount: 420, viewDist: 500, antialias: true },
-  ultra:  { label: 'Ultra (Max Quality)',      pixelRatio: 1.5,  shadows: true,  shadowMapSize: 2048, fogDensity: 0.0015, maxSoldiers: 150, treeCount: 480, rainCount: 650, viewDist: 660, antialias: true },
+  low:    { label: 'Low (Max Performance)',    pixelRatio: 0.75, shadows: false, shadowMapSize: 512,  fogDensity: 0.0046, maxSoldiers: 140, treeCount: 140, rainCount: 100, viewDist: 250, antialias: false },
+  medium: { label: 'Medium (Balanced Tablet)', pixelRatio: 1.0,  shadows: false, shadowMapSize: 1024, fogDensity: 0.0032, maxSoldiers: 160, treeCount: 240, rainCount: 220, viewDist: 380, antialias: true },
+  high:   { label: 'High (Improved Visuals)',  pixelRatio: 1.25, shadows: true,  shadowMapSize: 1024, fogDensity: 0.0022, maxSoldiers: 190, treeCount: 360, rainCount: 420, viewDist: 500, antialias: true },
+  ultra:  { label: 'Ultra (Max Quality)',      pixelRatio: 1.5,  shadows: true,  shadowMapSize: 2048, fogDensity: 0.0015, maxSoldiers: 220, treeCount: 480, rainCount: 650, viewDist: 660, antialias: true },
 };
 
 KOW.APPEARANCE_POOL = {
@@ -42,30 +45,33 @@ KOW.APPEARANCE_POOL = {
   builds: [0.92, 0.97, 1.0, 1.05, 1.1],
 };
 
+// 10 INDEPENDENT KINGDOMS — Every castle fights every other castle with its own unique color
+// (until captured by the player or another kingdom, when it switches to the conqueror's color)
 KOW.FACTIONS = [
-  { id: 'player',    name: 'Valorian Crown',      color: 0x1d4ed8, hex: '#1d4ed8', accent: 0xfef08a, banner: '🦁' }, // Royal Blue
-  { id: 'ironhold',  name: 'Ironhold Clan',       color: 0xb91c1c, hex: '#b91c1c', accent: 0xfecaca, banner: '⚔️' }, // Deep Royal Red
-  { id: 'sunspire',  name: 'Sunspire Realm',      color: 0xeab308, hex: '#eab308', accent: 0x422006, banner: '☀️' }, // Golden Yellow
-  { id: 'verdant',   name: 'Verdant Keep',        color: 0x059669, hex: '#059669', accent: 0xd1fae5, banner: '🌿' }, // Emerald Green
-  { id: 'frostpeak', name: 'Frostpeak Dominion',  color: 0xea580c, hex: '#ea580c', accent: 0xffedd5, banner: '🔥' }, // Orange
-  { id: 'goldhaven', name: 'Goldhaven Syndicate', color: 0x7e22ce, hex: '#7e22ce', accent: 0xf3e8ff, banner: '👑' }, // Purple
+  { id: 'player',     name: 'Valorian Crown',      color: 0x1d4ed8, hex: '#1d4ed8', accent: 0xfef08a, banner: '🦁' }, // Royal Blue
+  { id: 'ironhold',   name: 'Ironhold Clan',       color: 0xb91c1c, hex: '#b91c1c', accent: 0xfecaca, banner: '⚔️' }, // Crimson Red
+  { id: 'sunspire',   name: 'Sunspire Realm',      color: 0xeab308, hex: '#eab308', accent: 0x422006, banner: '☀️' }, // Golden Yellow
+  { id: 'verdant',    name: 'Verdant Keep',        color: 0x059669, hex: '#059669', accent: 0xd1fae5, banner: '🌿' }, // Emerald Green
+  { id: 'frostpeak',  name: 'Frostpeak Dominion',  color: 0xea580c, hex: '#ea580c', accent: 0xffedd5, banner: '🔥' }, // Fiery Orange
+  { id: 'goldhaven',  name: 'Goldhaven Syndicate', color: 0x7e22ce, hex: '#7e22ce', accent: 0xf3e8ff, banner: '👑' }, // Royal Purple
+  { id: 'riverwatch', name: 'Riverwatch Order',    color: 0x0891b2, hex: '#0891b2', accent: 0xcffafe, banner: '🌊' }, // Ocean Cyan
+  { id: 'falcon',     name: 'Falcon Reach',        color: 0xdb2777, hex: '#db2777', accent: 0xfce7f3, banner: '🦅' }, // Magenta Rose
+  { id: 'silvergate', name: 'Silvergate League',   color: 0x65a30d, hex: '#65a30d', accent: 0xecfccb, banner: '🛡️' }, // Lime Olive
+  { id: 'pinecrest',  name: 'Pinecrest Wardens',   color: 0x92400e, hex: '#92400e', accent: 0xfef3c7, banner: '🌲' }, // Bronze Brown
 ];
 
-// EXACTLY 10 MAIN CASTLES (4 original + 6 best-positioned new castles)
-// Widely distributed across the 1800x1800 continent with large surrounding lands.
+// EXACTLY 10 MAIN CASTLES — 1 independent faction & unique color per castle
 KOW.KINGDOM_SITES = [
-  // Original 4 Kingdoms
-  { id: 'site_player',     name: 'Royal Valoria',     faction: 'player',    x: 0,    z: 220,  rot: Math.PI },
-  { id: 'site_ironhold',   name: 'Ironhold Bastion',  faction: 'ironhold',  x: 0,    z: -220, rot: 0 },
-  { id: 'site_sunspire',   name: 'Sunspire Citadel',  faction: 'sunspire',  x: 340,  z: 20,   rot: -Math.PI / 2 },
-  { id: 'site_verdant',    name: 'Verdant Keep',      faction: 'verdant',   x: -340, z: 40,   rot: Math.PI / 2 },
-  // 6 Best-Positioned Distant Castles
-  { id: 'site_riverwatch', name: 'Riverwatch Fort',   faction: 'player',    x: 260,  z: 620,  rot: Math.PI },
-  { id: 'site_falcon',     name: 'Falcon Reach',      faction: 'ironhold',  x: -520, z: -420, rot: 0.4 },
-  { id: 'site_silvergate', name: 'Silvergate Keep',   faction: 'sunspire',  x: 580,  z: 420,  rot: -2.4 },
-  { id: 'site_pinecrest',  name: 'Pinecrest Outpost', faction: 'verdant',   x: -580, z: 460,  rot: 2.2 },
-  { id: 'site_frostpeak',  name: 'Frostpeak Citadel', faction: 'frostpeak', x: 0,    z: -620, rot: 0 },
-  { id: 'site_goldhaven',  name: 'Goldhaven Hold',    faction: 'goldhaven', x: 600,  z: -380, rot: -0.9 },
+  { id: 'site_player',     name: 'Royal Valoria',     faction: 'player',     x: 0,    z: 220,  rot: Math.PI },
+  { id: 'site_ironhold',   name: 'Ironhold Bastion',  faction: 'ironhold',   x: 0,    z: -220, rot: 0 },
+  { id: 'site_sunspire',   name: 'Sunspire Citadel',  faction: 'sunspire',   x: 340,  z: 20,   rot: -Math.PI / 2 },
+  { id: 'site_verdant',    name: 'Verdant Keep',      faction: 'verdant',    x: -340, z: 40,   rot: Math.PI / 2 },
+  { id: 'site_riverwatch', name: 'Riverwatch Fort',   faction: 'riverwatch', x: 260,  z: 620,  rot: Math.PI },
+  { id: 'site_falcon',     name: 'Falcon Reach',      faction: 'falcon',     x: -520, z: -420, rot: 0.4 },
+  { id: 'site_silvergate', name: 'Silvergate Keep',   faction: 'silvergate', x: 580,  z: 420,  rot: -2.4 },
+  { id: 'site_pinecrest',  name: 'Pinecrest Outpost', faction: 'pinecrest',  x: -580, z: 460,  rot: 2.2 },
+  { id: 'site_frostpeak',  name: 'Frostpeak Citadel', faction: 'frostpeak',  x: 0,    z: -620, rot: 0 },
+  { id: 'site_goldhaven',  name: 'Goldhaven Hold',    faction: 'goldhaven',  x: 600,  z: -380, rot: -0.9 },
 ];
 
 KOW.STARTING_RESOURCES = {
