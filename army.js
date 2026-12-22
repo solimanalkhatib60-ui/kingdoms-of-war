@@ -524,6 +524,18 @@ KOW.Army = (function () {
   let lodFrame = 0;
   function update(dt) {
     lodFrame++;
+    const gq = (KOW.Game && KOW.Game.getGraphicsQuality) ? KOW.Game.getGraphicsQuality() : 'medium';
+    const animDist = gq === 'low' ? 55 : gq === 'high' ? 100 : gq === 'ultra' ? 130 : 75;
+    const cullDist = gq === 'low' ? 170 : gq === 'high' ? 310 : gq === 'ultra' ? 400 : 230;
+    // Periodic memory cleanup: prune defeated soldier records detached from scene
+    if ((lodFrame % 120) === 0 && soldiers.length > 0) {
+      for (let i = soldiers.length - 1; i >= 0; i--) {
+        const ds = soldiers[i];
+        if (ds.state === 'defeated' && ds.active === false && (!ds.mesh || !ds.mesh.parent)) {
+          soldiers.splice(i, 1);
+        }
+      }
+    }
     const pp = KOW.Player ? KOW.Player.getPosition() : { x: 0, z: 72 };
     const home = KOW.Castle ? KOW.Castle.getPlayerHomeOrCamp() : { x: 0, z: 95 };
     for (const se of siegeEngines) if (se.cooldown > 0) se.cooldown = Math.max(0, se.cooldown - dt);
@@ -870,9 +882,13 @@ KOW.Army = (function () {
       } else {
         s.y = KOW.World.getHeight(s.x, s.z);
       }
-      s.mesh.position.set(s.x, s.y, s.z);
-      s.mesh.rotation.y = s.yaw;
-      const nearCam = dPlayer < 75;
+      const isVisible = dPlayer <= cullDist;
+      if (s.mesh.visible !== isVisible) s.mesh.visible = isVisible;
+      if (isVisible) {
+        s.mesh.position.set(s.x, s.y, s.z);
+        s.mesh.rotation.y = s.yaw;
+      }
+      const nearCam = dPlayer < animDist;
       if (s.swingTimer > 0) s.swingTimer = Math.max(0, s.swingTimer - dt);
       if (nearCam) {
         const sw = moving ? Math.sin(s.phase) * 0.62 : 0;
