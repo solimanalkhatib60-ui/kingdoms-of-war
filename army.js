@@ -13,6 +13,13 @@ KOW.Army = (function () {
 
   function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
+  // Shared cached materials (eliminates startup shader compile lag on mobile/Canvas!)
+  const _matCache = { gold: null, steel: null, string: null, capes: {} };
+  function getGoldMat() { if (!_matCache.gold) _matCache.gold = new THREE.MeshStandardMaterial({ color: 0xd4a93a, metalness: 0.85, roughness: 0.26 }); return _matCache.gold; }
+  function getSteelMat() { if (!_matCache.steel) _matCache.steel = new THREE.MeshStandardMaterial({ color: 0xdce3ea, metalness: 0.88, roughness: 0.2 }); return _matCache.steel; }
+  function getStringMat() { if (!_matCache.string) _matCache.string = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }); return _matCache.string; }
+  function getCapeMat(col) { if (!_matCache.capes[col]) _matCache.capes[col] = new THREE.MeshStandardMaterial({ color: col, roughness: 0.85, side: THREE.DoubleSide }); return _matCache.capes[col]; }
+
   function buildSoldierMesh(def, factionColor) {
     const g = new THREE.Group();
     const ap = KOW.APPEARANCE_POOL;
@@ -116,7 +123,7 @@ KOW.Army = (function () {
       const slit = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.045, 0.14), new THREE.MeshBasicMaterial({ color: 0x111111 }));
       slit.position.set(0, 1.87, 0.15); human.add(slit);
       // Brass visor cross-trim & flowing knight plume crest
-      const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a93a, metalness: 0.85, roughness: 0.25 });
+      const brassMat = getGoldMat();
       const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, 0.03), brassMat);
       crossV.position.set(0, 1.88, 0.22); human.add(crossV);
       const plume = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.38, 6), clothMat);
@@ -159,7 +166,7 @@ KOW.Army = (function () {
       const arc = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.035, 6, 14, Math.PI), woodMat);
       arc.rotation.y = Math.PI / 2; wPivot.add(arc);
       // Bowstring + nocked arrow
-      const bStr = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.9, 4), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
+      const bStr = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.9, 4), getStringMat());
       bStr.position.set(0, 0, -0.02); wPivot.add(bStr);
       const nock = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.65, 4), woodMat);
       nock.rotation.x = Math.PI / 2; nock.position.set(0, 0, 0.24); wPivot.add(nock);
@@ -175,8 +182,8 @@ KOW.Army = (function () {
       headM.position.y = 1.05; wPivot.add(headM);
     } else {
       const bladeLen = def.weapon === 'greatsword' ? 1.36 : 1.02;
-      const steelMat = new THREE.MeshStandardMaterial({ color: 0xdce3ea, metalness: 0.9, roughness: 0.18 });
-      const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4a93a, metalness: 0.85, roughness: 0.28 });
+      const steelMat = getSteelMat();
+      const goldMat = getGoldMat();
       const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.028, 0.24, 6), woodMat);
       grip.position.set(0, 0.0, 0.06); grip.rotation.x = 0.38; wPivot.add(grip);
       const guard = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.06), goldMat);
@@ -196,19 +203,19 @@ KOW.Army = (function () {
       shMesh.rotation.y = Math.PI / 2; if (shShape === 'round') shMesh.rotation.z = Math.PI / 2;
       shMesh.position.set(-0.08, -0.46, 0.22); armL.add(shMesh);
       // Metallic shield boss emblem
-      const boss = new THREE.Mesh(new THREE.SphereGeometry(0.09, 7, 6), new THREE.MeshStandardMaterial({ color: 0xd4a93a, metalness: 0.85, roughness: 0.28 }));
+      const boss = new THREE.Mesh(new THREE.SphereGeometry(0.09, 7, 6), getGoldMat());
       boss.position.set(-0.12, -0.46, 0.26); armL.add(boss);
     }
 
     // Waist belt + brass buckle
-    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.06), new THREE.MeshStandardMaterial({ color: 0xd4a93a, metalness: 0.85, roughness: 0.25 }));
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.06), getGoldMat());
     buckle.position.set(0, 1.02, 0.23); human.add(buckle);
     // Flowing animated kingdom cape (sways with speed & wind)
     const capePivot = new THREE.Group();
     capePivot.position.set(0, 1.56, -0.19);
     const capeMesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.46, 0.94, 0.03),
-      new THREE.MeshStandardMaterial({ color: factionColor, roughness: 0.85, side: THREE.DoubleSide })
+      getCapeMat(factionColor)
     );
     capeMesh.position.y = -0.47;
     capePivot.add(capeMesh);
@@ -374,7 +381,8 @@ KOW.Army = (function () {
       else if (cmdId === 'line') { s.holdX = p.x + ((idx % 8) - 3.5) * 2.4; s.holdZ = p.z - 5 - Math.floor(idx / 8) * 2.4; }
       idx++;
     }
-    if (KOW.Audio) KOW.Audio.horn();
+    if (KOW.Audio && KOW.Audio.orderShout) KOW.Audio.orderShout(cmdId);
+    else if (KOW.Audio) KOW.Audio.horn();
     if (KOW.UI) { const c = KOW.ARMY_COMMANDS.find((a) => a.id === cmdId); KOW.UI.toast(`Army Order: ${c ? c.label : cmdId}`); }
     if (KOW.Multiplayer && KOW.Multiplayer.isConnected()) KOW.Multiplayer.sendArmyCommand(cmdId, commandTarget);
   }
@@ -641,6 +649,7 @@ KOW.Army = (function () {
           } else {
             damageSoldier(activeTarget, s.atk, s.faction);
             if (KOW.Combat) KOW.Combat.spawnSparks(activeTarget.x, activeTarget.y + 1.2, activeTarget.z, 0xffe066);
+            if (dPlayer < 45 && KOW.Audio && KOW.Audio.clash) KOW.Audio.clash();
           }
         }
       } else {
@@ -704,9 +713,8 @@ KOW.Army = (function () {
           if (ud.armL) ud.armL.rotation.x = -sw * 0.48;
           if (ud.armR) ud.armR.rotation.x = sw * 0.42;
         }
+        if (ud.horseLegs) ud.horseLegs.forEach((l, i) => { l.rotation.x = moving ? Math.sin(s.phase + (i % 2 ? Math.PI : 0)) * 0.5 : 0; });
       }
-      if (ud.armR) ud.armR.rotation.x = s.cdTimer > s.atkCooldown * 0.65 ? -1.45 : sw * 0.5;
-      if (ud.horseLegs) ud.horseLegs.forEach((l, i) => { l.rotation.x = moving ? Math.sin(s.phase + (i % 2 ? Math.PI : 0)) * 0.5 : 0; });
     }
   }
 
