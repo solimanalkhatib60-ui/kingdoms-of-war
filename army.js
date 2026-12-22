@@ -242,7 +242,12 @@ KOW.Army = (function () {
 
   function spawnSoldier(typeId, factionId, x, z) {
     const def = KOW.SOLDIERS[typeId];
-    const faction = KOW.FACTIONS.find((f) => f.id === factionId) || KOW.FACTIONS[0];
+    let faction = KOW.FACTIONS.find((f) => f.id === factionId) || KOW.FACTIONS[0];
+    if (factionId === 'player' && KOW.Multiplayer && KOW.Multiplayer.isConnected && KOW.Multiplayer.isConnected()) {
+      const assigned = KOW.Multiplayer.getAssignedKingdom ? KOW.Multiplayer.getAssignedKingdom() : null;
+      const af = assigned ? KOW.FACTIONS.find((f) => f.id === assigned) : null;
+      if (af) faction = af;
+    }
     if (!def || !scene) return null;
     const maxPlayerCap = KOW.CONFIG.MAX_PLAYER_SOLDIERS || 50;
     if (factionId === 'player') {
@@ -456,6 +461,16 @@ KOW.Army = (function () {
       const d = Math.hypot(s.x - x, s.z - z);
       if (d < bd) { bd = d; best = s; }
     }
+    if (myFaction === 'player' && KOW.Multiplayer && KOW.Multiplayer.isConnected && KOW.Multiplayer.isConnected() && KOW.Multiplayer.getRemotePlayers) {
+      const myK = KOW.Multiplayer.getAssignedKingdom ? KOW.Multiplayer.getAssignedKingdom() : null;
+      const dip = (KOW.Economy && KOW.Economy.diplomacy) ? KOW.Economy.diplomacy : {};
+      for (const rp of KOW.Multiplayer.getRemotePlayers()) {
+        if (myK && rp.kingdomId === myK) continue;
+        if (rp.kingdomId && (dip[rp.kingdomId] === 'ally' || dip[rp.kingdomId] === 'peace')) continue;
+        const d = Math.hypot(rp.x - x, rp.z - z);
+        if (d < bd) { bd = d; best = rp; }
+      }
+    }
     return best;
   }
 
@@ -471,6 +486,13 @@ KOW.Army = (function () {
 
   function damageSoldier(s, dmg, attackerFaction) {
     if (!s || s.state === 'defeated') return;
+    if (s.isRemotePlayer) {
+      if (KOW.Multiplayer && KOW.Multiplayer.sendAttack) {
+        KOW.Multiplayer.sendAttack({ type: 'melee', x: s.x, z: s.z, range: 4.5, dmg: Math.round(dmg), weapon: 'soldier' });
+      }
+      if (KOW.Combat) KOW.Combat.spawnDustBurst(s.x, (s.y || 2) + 1.2, s.z, 4, 0xfbbf24);
+      return;
+    }
     const reduced = Math.max(2, dmg - Math.round(s.def * 0.45));
     s.hp = Math.max(0, s.hp - reduced);
     s.staggerTimer = 0.24;
@@ -960,8 +982,47 @@ KOW.Army = (function () {
     }
   }
 
+  function teleportPlayerSoldiers(tx, tz) {
+    let idx = 0;
+    for (let i = 0; i < soldiers.length; i++) {
+      const s = soldiers[i];
+      if (s.faction !== 'player' || s.state === 'defeated' || s.active === false) continue;
+      const ang = (idx / Math.max(1, 10)) * Math.PI * 2;
+      const rad = 4.2 + (idx % 3) * 1.6;
+      s.x = tx + Math.cos(ang) * rad;
+      s.z = tz + Math.sin(ang) * rad;
+      s.y = KOW.World ? KOW.World.getHeight(s.x, s.z) : 2;
+      if (s.mesh) {
+        s.mesh.position.set(s.x, s.y, s.z);
+        s.mesh.visible = true;
+      }
+      idx++;
+    }
+    currentCommand = 'follow';
+  }
+
+  function recolorPlayerSoldiers(colorHex) {
+    const col = Number(colorHex);
+    if (!Number.isFinite(col)) return;
+    for (let i = 0; i < soldiers.length; i++) {
+      const s = soldiers[i];
+      if (s.faction !== 'player' || !s.mesh) continue;
+      const oldCol = s.color;
+      s.color = col;
+      s.mesh.traverse((node) => {
+        if (node.isMesh && node.material && node.material.color) {
+          const hex = node.material.color.getHex ? node.material.color.getHex() : null;
+          if (hex === 0x1d4ed8 || (oldCol && hex === oldCol)) {
+            node.material = node.material.clone();
+            node.material.color.setHex(col);
+          }
+        }
+      });
+    }
+  }
+
   return {
-    init, update, spawnSoldier, issueCommand, sendWoundedToHospital, beginSelfTreatment,
+    init, update, spawnSoldier, issueCommand, teleportPlayerSoldiers, recolorPlayerSoldiers, sendWoundedToHospital, beginSelfTreatment,
     findNearestEnemy, damageSoldier, fireNearestSiege,
     getSoldiers() { return soldiers; },
     getPlayerSoldierCount() { return soldiers.filter((s) => s.faction === 'player' && s.state !== 'defeated' && s.active !== false).length; },
