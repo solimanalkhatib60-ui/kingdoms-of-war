@@ -147,6 +147,20 @@ KOW.Player = (function () {
     parts.spear = spearGroup;
     armR.add(spearGroup);
 
+    // Woodcutter Axe
+    const axeGroup = new THREE.Group();
+    axeGroup.position.set(0.04, -0.45, 0.14);
+    axeGroup.rotation.x = Math.PI / 2 - 0.15;
+    const axeHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 1.35, 6), wood);
+    axeHandle.position.y = 0.48;
+    axeGroup.add(axeHandle);
+    const axeHead = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.28, 0.07), steel);
+    axeHead.position.set(0.14, 1.02, 0);
+    axeGroup.add(axeHead);
+    axeGroup.visible = false;
+    parts.axe = axeGroup;
+    armR.add(axeGroup);
+
     parts.armR = armR;
     g.add(armR);
 
@@ -223,12 +237,13 @@ KOW.Player = (function () {
   }
 
   function setWeapon(w) {
-    if (!['sword', 'bow', 'spear'].includes(w)) return;
+    if (!['sword', 'bow', 'spear', 'axe'].includes(w)) return;
     state.weapon = w;
     if (parts.sword) parts.sword.visible = w === 'sword';
     if (parts.shield) parts.shield.visible = w === 'sword';
     if (parts.bow) parts.bow.visible = w === 'bow';
     if (parts.spear) parts.spear.visible = w === 'spear';
+    if (parts.axe) parts.axe.visible = w === 'axe';
     if (KOW.Audio) KOW.Audio.uiClick();
   }
 
@@ -257,6 +272,20 @@ KOW.Player = (function () {
         'player',
         28 + state.level * 3
       );
+    } else if (state.weapon === 'axe') {
+      if (KOW.Audio) KOW.Audio.swordSwing();
+      const tree = KOW.World && KOW.World.getNearestTree
+        ? KOW.World.getNearestTree(state.x + fwdX * 1.6, state.z + fwdZ * 1.6, 5.4)
+        : null;
+      if (tree) {
+        if (KOW.Economy) KOW.Economy.addResources({ wood: 8 });
+        if (KOW.Combat) KOW.Combat.spawnDustBurst(tree.x, tree.y + 1.4, tree.z, 7, 0x8b5a2b);
+        if (KOW.Audio) KOW.Audio.swordHit();
+        if (KOW.UI) KOW.UI.toast('🪓 +8 Wood chopped!', 'good');
+      } else {
+        const hit = KOW.Combat && KOW.Combat.playerMeleeStrike(state.x + fwdX * 1.8, state.y + 1.2, state.z + fwdZ * 1.8, 2.2, 22 + state.level * 3);
+        if (!hit && KOW.UI) KOW.UI.toast('Move next to a tree to chop wood!', 'info');
+      }
     } else {
       const range = state.weapon === 'spear' ? 4.4 : 3.2;
       const dmg = (state.weapon === 'spear' ? 34 : 28) + state.level * 4 + (state.mounted ? 12 : 0);
