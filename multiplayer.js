@@ -290,16 +290,34 @@ KOW.Multiplayer = (function () {
     });
 
     socket.on('remote_attack', (atk) => {
-      if (!atk || !socket || atk.id === socket.id || !KOW.Player) return;
-      const pp = KOW.Player.getPosition();
-      const d = Math.hypot(pp.x - (atk.x || 0), pp.z - (atk.z || 0));
-      const hitRange = Math.max(3.2, Number(atk.range) || 4.0);
-      if (d <= hitRange) {
-        const dmg = Math.max(5, Math.min(80, Number(atk.dmg) || 24));
-        if (KOW.Player.damage) KOW.Player.damage(dmg, 'Rival Player');
-        if (KOW.Combat) KOW.Combat.spawnDustBurst(pp.x, pp.y + 1.2, pp.z, 6, 0xfbbf24);
-        if (KOW.Audio) KOW.Audio.swordHit();
+      if (!atk || !socket || atk.id === socket.id) return;
+      const ax = Number(atk.x) || 0;
+      const az = Number(atk.z) || 0;
+      const hitRange = Math.max(4.8, Number(atk.range) || 5.0);
+      const dmg = Math.max(5, Math.min(90, Number(atk.dmg) || 26));
+      let didHit = false;
+      if (KOW.Player) {
+        const pp = KOW.Player.getPosition();
+        if (Math.hypot(pp.x - ax, pp.z - az) <= hitRange) {
+          if (KOW.Player.damage) KOW.Player.damage(dmg);
+          if (KOW.Combat) KOW.Combat.spawnDustBurst(pp.x, (pp.y || 2) + 1.2, pp.z, 6, 0xfbbf24);
+          if (KOW.UI) KOW.UI.toast(`⚔️ أصابك لاعب منافس (-${dmg} HP)`, 'warn');
+          didHit = true;
+        }
       }
+      if (KOW.Army && KOW.Army.getSoldiers && KOW.Army.damageSoldier) {
+        const arr = KOW.Army.getSoldiers();
+        for (let i = 0; i < arr.length; i++) {
+          const s = arr[i];
+          if (s.faction !== 'player' || s.state === 'defeated' || s.active === false) continue;
+          if (Math.hypot(s.x - ax, s.z - az) <= hitRange) {
+            KOW.Army.damageSoldier(s, dmg, 'rival_player');
+            if (KOW.Combat) KOW.Combat.spawnDustBurst(s.x, (s.y || 2) + 1.2, s.z, 4, 0xfbbf24);
+            didHit = true;
+          }
+        }
+      }
+      if (didHit && KOW.Audio) KOW.Audio.swordHit();
     });
 
     socket.on('player_left', (id) => {
@@ -435,6 +453,29 @@ KOW.Multiplayer = (function () {
     getRoomCode() { return roomCode; },
     getAssignedKingdom() { return assignedKingdomId; },
     getHybridState() { return hybridState; },
+    hitPreview(x, z, range) {
+      if (!connected) return false;
+      const r = Math.max(4.6, Number(range) || 4.8);
+      for (const rp of remotePlayers.values()) {
+        if (Math.hypot((rp.targetX || 0) - x, (rp.targetZ || 0) - z) <= r) {
+          if (KOW.Combat) KOW.Combat.spawnDustBurst(rp.targetX, (rp.targetY || 2) + 1.2, rp.targetZ, 7, 0xfbbf24);
+          if (KOW.Audio) KOW.Audio.swordHit();
+          if (KOW.UI) KOW.UI.toast(`⚔️ أصبت ${rp.name}!`, 'good');
+          return true;
+        }
+      }
+      for (const map of remoteArmies.values()) {
+        for (const u of map.values()) {
+          if (Math.hypot((u.tx || 0) - x, (u.tz || 0) - z) <= r) {
+            if (KOW.Combat) KOW.Combat.spawnDustBurst(u.tx, (u.ty || 2) + 1.2, u.tz, 6, 0xfbbf24);
+            if (KOW.Audio) KOW.Audio.swordHit();
+            if (KOW.UI) KOW.UI.toast('⚔️ أصبت جندي منافس!', 'good');
+            return true;
+          }
+        }
+      }
+      return false;
+    },
     getRemoteCount() { return remotePlayers.size; },
     getRemotePlayers() {
       const out = [];
