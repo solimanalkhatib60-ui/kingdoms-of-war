@@ -12,7 +12,30 @@ KOW.Game = (function () {
   const keys = {};
   const input = { moveX: 0, moveY: 0, lookDX: 0, lookDY: 0, sprint: false, jump: false, block: false };
 
+  function detectAutoQuality() {
+    try {
+      const raw = localStorage.getItem(KOW.CONFIG.SAVE_KEY);
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (d.graphics && KOW.GRAPHICS_PRESETS[d.graphics]) return d.graphics;
+      }
+    } catch (_) {}
+    const cores = navigator.hardwareConcurrency || 4;
+    const mem = navigator.deviceMemory || 4;
+    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+    if (isMobile && (cores <= 4 || mem <= 3)) return 'low';
+    if (isMobile || cores <= 4 || mem <= 4) return 'medium';
+    if (cores >= 8 && mem >= 8) return 'high';
+    return 'medium';
+  }
+
+  function syncGraphicsDropdown(q) {
+    const gSel = document.getElementById('setting-graphics');
+    if (gSel && gSel.value !== q) gSel.value = q;
+  }
+
   function init() {
+    graphicsQuality = detectAutoQuality();
     const preset = KOW.GRAPHICS_PRESETS[graphicsQuality];
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.3, preset.viewDist);
@@ -22,6 +45,7 @@ KOW.Game = (function () {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatio));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = preset.shadows;
+    renderer.shadowMap.autoUpdate = !!preset.shadows;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     if (THREE.ACESFilmicToneMapping !== undefined) {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -100,7 +124,7 @@ KOW.Game = (function () {
     const aiSel = document.getElementById('setting-ai-diff');
     if (aiSel) aiSel.onchange = (e) => KOW.AIKingdoms && KOW.AIKingdoms.setDifficulty(e.target.value);
     const gSel = document.getElementById('setting-graphics');
-    if (gSel) gSel.onchange = (e) => setGraphicsQuality(e.target.value);
+    if (gSel) { gSel.value = graphicsQuality; gSel.onchange = (e) => setGraphicsQuality(e.target.value); }
     const wSel = document.getElementById('setting-weather');
     if (wSel) wSel.onchange = (e) => { KOW.World.setWeather(e.target.value); KOW.UI.toast(`Weather: ${e.target.value}`); };
     const tSel = document.getElementById('setting-time');
@@ -135,8 +159,11 @@ KOW.Game = (function () {
     const preset = KOW.GRAPHICS_PRESETS[q];
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatio));
     renderer.shadowMap.enabled = preset.shadows;
+    renderer.shadowMap.autoUpdate = !!preset.shadows;
+    if (preset.shadows) renderer.shadowMap.needsUpdate = true;
     camera.far = preset.viewDist;
     camera.updateProjectionMatrix();
+    syncGraphicsDropdown(q);
     KOW.World.applyPreset(preset);
     KOW.UI.toast(`Graphics preset: ${preset.label}`);
   }
@@ -304,6 +331,7 @@ KOW.Game = (function () {
     startGame,
     interact,
     setGraphicsQuality,
+    detectAutoQuality,
     getGraphicsQuality() { return graphicsQuality; },
     saveLocal,
   };
