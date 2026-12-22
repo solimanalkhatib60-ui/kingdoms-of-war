@@ -23,7 +23,7 @@ KOW.Game = (function () {
     const cores = navigator.hardwareConcurrency || 4;
     const mem = navigator.deviceMemory || 4;
     const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
-    if (isMobile && (cores <= 4 || mem <= 3)) return 'low';
+    if (mem <= 2 || (isMobile && (cores <= 4 || mem <= 3))) return 'low';
     if (isMobile || cores <= 4 || mem <= 4) return 'medium';
     if (cores >= 8 && mem >= 8) return 'high';
     return 'medium';
@@ -41,7 +41,12 @@ KOW.Game = (function () {
     camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.3, preset.viewDist);
 
     const canvas = document.getElementById('game-canvas');
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: preset.antialias, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: preset.antialias,
+      precision: graphicsQuality === 'low' ? 'mediump' : 'highp',
+      powerPreference: graphicsQuality === 'low' ? 'default' : 'high-performance',
+    });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatio));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = preset.shadows;
@@ -55,18 +60,41 @@ KOW.Game = (function () {
       renderer.outputEncoding = THREE.sRGBEncoding;
     }
 
-    KOW.World.init(scene, preset);
-    KOW.Castle.init(scene);
-    if (KOW.Territories) KOW.Territories.init(scene);
-    KOW.Combat.init(scene);
-    KOW.Player.init(scene, camera);
-    KOW.Army.init(scene);
-    if (KOW.AIKingdoms) KOW.AIKingdoms.init();
-    KOW.Multiplayer.init(scene);
+    function setLoadProgress(pct, label) {
+      const bar = document.getElementById('loading-bar');
+      const st = document.getElementById('loading-status');
+      const pt = document.getElementById('loading-pct');
+      if (bar) bar.style.width = `${pct}%`;
+      if (st) st.textContent = label;
+      if (pt) pt.textContent = `${pct}% • ${graphicsQuality.toUpperCase()} MODE`;
+    }
 
-    loadLocalSave();
-    bindInputs();
-    KOW.UI.setupTouchControls(input);
+    const stages = [
+      { pct: 20, label: 'جاري تحميل التضاريس والسماء والطقس...', fn: () => KOW.World.init(scene, preset) },
+      { pct: 40, label: 'جاري بناء القلاع الـ 10 المستقلة...', fn: () => KOW.Castle.init(scene) },
+      { pct: 58, label: 'جاري تجهيز القرى والمزارع والمدنيين...', fn: () => { if (KOW.Territories) KOW.Territories.init(scene); } },
+      { pct: 74, label: 'جاري تجهيز الملك ونظام القتال...', fn: () => { KOW.Combat.init(scene); KOW.Player.init(scene, camera); } },
+      { pct: 88, label: 'جاري تجهيز الجيوش والذكاء الاصطناعي...', fn: () => { KOW.Army.init(scene); if (KOW.AIKingdoms) KOW.AIKingdoms.init(); KOW.Multiplayer.init(scene); } },
+      { pct: 100, label: 'جاهز للعب! ⚔️', fn: () => { loadLocalSave(); bindInputs(); KOW.UI.setupTouchControls(input); } },
+    ];
+
+    function runStage(idx) {
+      if (idx >= stages.length) {
+        setTimeout(() => {
+          const ls = document.getElementById('loading-screen');
+          if (ls) ls.style.display = 'none';
+        }, 180);
+        lastTime = performance.now();
+        requestAnimationFrame(loop);
+        return;
+      }
+      const st = stages[idx];
+      setLoadProgress(st.pct, st.label);
+      setTimeout(() => {
+        try { st.fn(); } catch (err) { console.error('Load stage error:', err); }
+        runStage(idx + 1);
+      }, 24);
+    }
 
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;
@@ -132,15 +160,8 @@ KOW.Game = (function () {
     const mChk = document.getElementById('setting-mute');
     if (mChk) mChk.onchange = (e) => KOW.Audio.setMuted(e.target.checked);
 
-    // Hide loading screen
-    setTimeout(() => {
-      const ls = document.getElementById('loading-screen');
-      if (ls) ls.style.display = 'none';
-    }, 550);
-
     setInterval(saveLocal, KOW.CONFIG.AUTOSAVE_MS);
-    lastTime = performance.now();
-    requestAnimationFrame(loop);
+    runStage(0);
   }
 
   function startGame() {
