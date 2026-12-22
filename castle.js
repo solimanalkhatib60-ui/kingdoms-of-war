@@ -576,7 +576,7 @@ KOW.Castle = (function () {
       // Live Castle Conquest / Capture Zone Logic
       const cp = getCaptureWorldPos(castle);
       if (KOW.Army) {
-        const counts = { player: 0, ironhold: 0, sunspire: 0, verdant: 0 };
+        const counts = {};
         if (Math.hypot(pp.x - cp.x, pp.z - cp.z) < KOW.CONFIG.CAPTURE_RADIUS) counts.player += 2;
         for (const s of KOW.Army.getSoldiers()) {
           if (!s.active) continue;
