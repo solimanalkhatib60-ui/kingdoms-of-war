@@ -16,6 +16,47 @@ KOW.Multiplayer = (function () {
   const remoteAIArmies = new Map();
   let syncTimer = 0;
   let spawnSynced = false;
+  let armySyncTimer = 0;
+  const remoteArmies = new Map();
+  const _rsGeoCache = {};
+  const _rsMatCache = {};
+
+  function getRemoteSoldierMesh(colorHex) {
+    if (!_rsGeoCache.body) {
+      _rsGeoCache.body = new THREE.BoxGeometry(0.62, 1.05, 0.42);
+      _rsGeoCache.head = new THREE.SphereGeometry(0.24, 6, 5);
+      _rsGeoCache.legs = new THREE.BoxGeometry(0.5, 0.65, 0.3);
+      _rsGeoCache.spear = new THREE.BoxGeometry(0.08, 1.9, 0.08);
+    }
+    const ck = Number(colorHex) || 0xeab308;
+    if (!_rsMatCache[ck]) _rsMatCache[ck] = new THREE.MeshStandardMaterial({ color: ck, roughness: 0.7 });
+    if (!_rsMatCache.skin) _rsMatCache.skin = new THREE.MeshStandardMaterial({ color: 0xe2bc9b, roughness: 0.8 });
+    if (!_rsMatCache.dark) _rsMatCache.dark = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
+
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(_rsGeoCache.body, _rsMatCache[ck]);
+    body.position.y = 1.15;
+    g.add(body);
+    const head = new THREE.Mesh(_rsGeoCache.head, _rsMatCache.skin);
+    head.position.y = 1.92;
+    g.add(head);
+    const legs = new THREE.Mesh(_rsGeoCache.legs, _rsMatCache.dark);
+    legs.position.y = 0.34;
+    g.add(legs);
+    const spear = new THREE.Mesh(_rsGeoCache.spear, _rsMatCache.dark);
+    spear.position.set(0.42, 1.45, 0.25);
+    g.add(spear);
+    return g;
+  }
+
+  function clearRemoteArmy(ownerId) {
+    const map = remoteArmies.get(ownerId);
+    if (!map) return;
+    for (const unit of map.values()) {
+      if (scene && unit.mesh) scene.remove(unit.mesh);
+    }
+    remoteArmies.delete(ownerId);
+  }
 
   function init(threeScene) {
     scene = threeScene;
@@ -264,6 +305,39 @@ KOW.Multiplayer = (function () {
     socket.on('player_left', (id) => {
       const rp = remotePlayers.get(id);
       if (rp && scene) { scene.remove(rp.mesh); remotePlayers.delete(id); }
+      clearRemoteArmy(id);
+    });
+
+    socket.on('remote_army_clear', (ownerId) => clearRemoteArmy(ownerId));
+
+    socket.on('remote_army_sync', (payload) => {
+      if (!scene || !payload || !payload.ownerId || !Array.isArray(payload.soldiers)) return;
+      if (socket && payload.ownerId === socket.id) return;
+      let map = remoteArmies.get(payload.ownerId);
+      if (!map) {
+        map = new Map();
+        remoteArmies.set(payload.ownerId, map);
+      }
+      const seen = new Set();
+      for (const s of payload.soldiers) {
+        seen.add(s.i);
+        let u = map.get(s.i);
+        if (!u) {
+          const mesh = getRemoteSoldierMesh(payload.color);
+          mesh.position.set(s.x, s.y, s.z);
+          scene.add(mesh);
+          u = { mesh, tx: s.x, ty: s.y, tz: s.z, yaw: s.a || 0, color: payload.color, kingdomId: payload.kingdomId };
+          map.set(s.i, u);
+        } else {
+          u.tx = s.x; u.ty = s.y; u.tz = s.z; u.yaw = s.a || 0;
+        }
+      }
+      for (const [sid, u] of map.entries()) {
+        if (!seen.has(sid)) {
+          if (scene && u.mesh) scene.remove(u.mesh);
+          map.delete(sid);
+        }
+      }
     });
 
     socket.on('chat_message', (msg) => {
@@ -284,10 +358,12 @@ KOW.Multiplayer = (function () {
       const mesh = KOW.Player.buildWarriorMesh(p.color || 0xeab308, true);
       mesh.position.set(p.x || 0, p.y || 2.2, p.z || 0);
       scene.add(mesh);
-      rp = { id: p.id, name: p.username || 'Rival', mesh, targetX: p.x, targetY: p.y, targetZ: p.z, yaw: p.yaw || 0 };
+      rp = { id: p.id, name: p.username || 'Rival', kingdomId: p.kingdomId || null, color: p.color || 0xeab308, mesh, targetX: p.x, targetY: p.y, targetZ: p.z, yaw: p.yaw || 0 };
       remotePlayers.set(p.id, rp);
     } else {
       rp.targetX = p.x; rp.targetY = p.y; rp.targetZ = p.z; rp.yaw = p.yaw || 0;
+      if (p.kingdomId) rp.kingdomId = p.kingdomId;
+      if (p.color !== undefined) rp.color = p.color;
     }
   }
 
@@ -305,6 +381,27 @@ KOW.Multiplayer = (function () {
       syncTimer = 0;
       const st = KOW.Player.state;
       socket.emit('player_move', { x: st.x, y: st.y, z: st.z, yaw: st.yaw, weapon: st.weapon, mounted: st.mounted, hp: st.hp });
+    }
+    const lerpAmt = Math.min(1, dt * 8);
+    for (const map of remoteArmies.values()) {
+      for (const u of map.values()) {
+        u.mesh.position.x += (u.tx - u.mesh.position.x) * lerpAmt;
+        u.mesh.position.y += (u.ty - u.mesh.position.y) * lerpAmt;
+        u.mesh.position.z += (u.tz - u.mesh.position.z) * lerpAmt;
+        u.mesh.rotation.y = u.yaw;
+      }
+    }
+    armySyncTimer += dt;
+    if (armySyncTimer >= 0.25 && KOW.Army && KOW.Army.getSoldiers) {
+      armySyncTimer = 0;
+      const list = [];
+      const arr = KOW.Army.getSoldiers();
+      for (let i = 0; i < arr.length && list.length < 50; i++) {
+        const s = arr[i];
+        if (s.faction !== 'player' || s.state === 'defeated' || s.active === false) continue;
+        list.push({ i, x: s.x, y: s.y || 2, z: s.z, a: s.yaw || 0 });
+      }
+      socket.emit('army_sync', list);
     }
   }
 
@@ -339,5 +436,22 @@ KOW.Multiplayer = (function () {
     getAssignedKingdom() { return assignedKingdomId; },
     getHybridState() { return hybridState; },
     getRemoteCount() { return remotePlayers.size; },
+    getRemotePlayers() {
+      const out = [];
+      for (const rp of remotePlayers.values()) {
+        out.push({
+          id: rp.id,
+          name: rp.name,
+          faction: rp.kingdomId || 'rival_player',
+          kingdomId: rp.kingdomId || null,
+          color: rp.color,
+          x: rp.targetX || 0,
+          y: rp.targetY || 2.2,
+          z: rp.targetZ || 0,
+          isRemotePlayer: true,
+        });
+      }
+      return out;
+    },
   };
 })();
