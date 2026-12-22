@@ -8,7 +8,7 @@ KOW.AIKingdoms = (function () {
   const brains = {};
 
   function init() {
-    ['ironhold', 'sunspire', 'verdant', 'frostpeak', 'goldhaven'].forEach((fid) => {
+    KOW.FACTIONS.filter((f) => f.id !== 'player').map((f) => f.id).forEach((fid) => {
       brains[fid] = {
         id: fid,
         resources: { gold: 520, wood: 320, stone: 260, iron: 120, food: 260 },
