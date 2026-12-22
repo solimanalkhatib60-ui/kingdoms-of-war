@@ -286,8 +286,15 @@ KOW.Player = (function () {
         if (KOW.Audio) KOW.Audio.swordHit();
         if (KOW.UI) KOW.UI.toast('🪓 +8 Wood chopped!', 'good');
       } else {
-        const hit = KOW.Combat && KOW.Combat.playerMeleeStrike(state.x + fwdX * 1.8, state.y + 1.2, state.z + fwdZ * 1.8, 2.2, 22 + state.level * 3);
-        if (!hit && KOW.UI) KOW.UI.toast('Move next to a tree to chop wood!', 'info');
+        const ax = state.x + fwdX * 1.8;
+        const az = state.z + fwdZ * 1.8;
+        const hit = KOW.Combat && KOW.Combat.playerMeleeStrike(ax, state.y + 1.2, az, 2.2, 22 + state.level * 3);
+        let pvpHit = false;
+        if (KOW.Multiplayer) {
+          KOW.Multiplayer.sendAttack({ type: 'melee', x: ax, z: az, range: 4.6, dmg: 22 + state.level * 3, weapon: 'axe' });
+          if (KOW.Multiplayer.hitPreview) pvpHit = KOW.Multiplayer.hitPreview(ax, az, 4.6);
+        }
+        if (!hit && !pvpHit && KOW.UI) KOW.UI.toast('Move next to a tree to chop wood!', 'info');
       }
     } else {
       const range = state.weapon === 'spear' ? 4.4 : 3.2;
@@ -298,7 +305,10 @@ KOW.Player = (function () {
       const hx = state.x + fwdX * (range * 0.55);
       const hz = state.z + fwdZ * (range * 0.55);
       KOW.Combat && KOW.Combat.playerMeleeStrike(hx, state.y + 1.2, hz, range * 0.72, dmg);
-      if (KOW.Multiplayer) KOW.Multiplayer.sendAttack({ type: 'melee', x: hx, z: hz, range: range * 0.95, dmg, weapon: state.weapon });
+      if (KOW.Multiplayer) {
+        KOW.Multiplayer.sendAttack({ type: 'melee', x: hx, z: hz, range: Math.max(4.6, range * 1.15), dmg, weapon: state.weapon });
+        if (KOW.Multiplayer.hitPreview) KOW.Multiplayer.hitPreview(hx, hz, range * 1.25);
+      }
     }
   }
 
