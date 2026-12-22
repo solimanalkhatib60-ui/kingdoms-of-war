@@ -220,8 +220,12 @@ KOW.Multiplayer = (function () {
         const sy = KOW.World ? KOW.World.getHeight(KOW.Player.state.x, KOW.Player.state.z) : 2.2;
         KOW.Player.state.y = sy;
       }
-      if (state.color !== undefined && KOW.Player && KOW.Player.setLocalColor) {
-        KOW.Player.setLocalColor(state.color);
+      if (state.spawn && KOW.Army && KOW.Army.teleportPlayerSoldiers) {
+        KOW.Army.teleportPlayerSoldiers(Number(state.spawn.x) || 0, Number(state.spawn.z) || 0);
+      }
+      if (state.color !== undefined) {
+        if (KOW.Player && KOW.Player.setLocalColor) KOW.Player.setLocalColor(state.color);
+        if (KOW.Army && KOW.Army.recolorPlayerSoldiers) KOW.Army.recolorPlayerSoldiers(state.color);
       }
       if (state.castleOwners && KOW.Castle) {
         for (const [castleId, info] of Object.entries(state.castleOwners)) {
