@@ -5,14 +5,9 @@
 KOW.UI = (function () {
   let activeModal = null;
 
-  function toast(msg, type = 'info') {
+  function toast() {
     const box = document.getElementById('toast-container');
-    if (!box) return;
-    const el = document.createElement('div');
-    el.className = `toast toast-${type}`;
-    el.textContent = msg;
-    box.appendChild(el);
-    setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 350); }, 3400);
+    if (box && box.children.length > 0) box.innerHTML = '';
   }
 
   function appendChat(sender, text) {
@@ -662,8 +657,8 @@ KOW.UI = (function () {
     bindBtn('btn-t-interact', () => KOW.Game && KOW.Game.interact());
     bindBtn('btn-t-cmd', () => openModal('modal-commands'));
     bindBtn('btn-t-weapon', () => {
-      const order = ['sword', 'bow', 'spear'];
-      const next = order[(order.indexOf(KOW.Player.state.weapon) + 1) % 3];
+      const order = ['sword', 'bow', 'spear', 'axe'];
+      const next = order[(order.indexOf(KOW.Player.state.weapon) + 1) % 4];
       KOW.Player.setWeapon(next);
       toast('Weapon: ' + next.toUpperCase());
     });
