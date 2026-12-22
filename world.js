@@ -120,19 +120,20 @@ KOW.World = (function () {
       const onNSRoad = Math.abs(x) < 4.8 && z > -560 && z < 620;
       const onEWRoad = Math.abs(z + 15) < 4.8 && x > -640 && x < 640;
 
-      if (y < KOW.CONFIG.WATER_LEVEL + 0.1) {
-        c.setHex(0x8e7c58); // Riverbed sand
+      if (y < KOW.CONFIG.WATER_LEVEL + 0.12) {
+        c.setHex(0xa89262); // Warm riverbed sand
       } else if (onNSRoad || onEWRoad) {
-        c.setHex(0x9b8a70); // Cobble dirt road
-      } else if (y > 18) {
-        c.setHex(0xd8dde2); // Snow-dusted peaks
-      } else if (y > 10) {
-        c.setHex(0x6d706c); // Mountain rock
-      } else if (y < 1.3) {
-        c.setHex(0x9e9266); // Shoreline
+        c.setHex(0xbda785); // Clean stone dirt road
+      } else if (y > 17) {
+        c.setHex(0xf1f5f9); // Crisp snow peaks
+      } else if (y > 9.5) {
+        c.setHex(0x7c858e); // Slate mountain rock
+      } else if (y < KOW.CONFIG.WATER_LEVEL + 0.95) {
+        c.setHex(0xd8c48c); // Golden shoreline beach
       } else {
-        const shade = (Math.sin(x * 0.08) + Math.cos(z * 0.08)) * 0.04;
-        c.setRGB(0.24 + shade, 0.44 + shade * 1.2, 0.21 + shade * 0.6); // Lush meadow
+        const shade = (Math.sin(x * 0.065) + Math.cos(z * 0.065)) * 0.045;
+        const micro = Math.sin(x * 0.19 + z * 0.14) * 0.022;
+        c.setRGB(0.27 + shade + micro, 0.54 + shade * 1.2 + micro, 0.22 + shade * 0.55); // Vibrant sunlit meadow
       }
       colors[i * 3] = c.r;
       colors[i * 3 + 1] = c.g;
@@ -153,15 +154,15 @@ KOW.World = (function () {
   }
 
   function buildWater() {
-    const size = KOW.CONFIG.WORLD_SIZE * 2.2;
+    const size = KOW.CONFIG.WORLD_SIZE * 1.15;
     const geo = new THREE.PlaneGeometry(size, size, 32, 32);
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshStandardMaterial({
-      color: 0x1d6fa5,
-      roughness: 0.22,
-      metalness: 0.28,
+      color: 0x168aad,
+      roughness: 0.14,
+      metalness: 0.34,
       transparent: true,
-      opacity: 0.84,
+      opacity: 0.78,
       side: THREE.DoubleSide,
       depthWrite: false,
       polygonOffset: true,
@@ -333,13 +334,13 @@ KOW.World = (function () {
   function init(threeScene, preset) {
     scene = threeScene;
     baseFogDensity = preset.fogDensity;
-    scene.fog = new THREE.FogExp2(0xa8c8e6, baseFogDensity);
+    scene.fog = new THREE.FogExp2(0xbae6fd, baseFogDensity);
 
     // Lights
-    hemiLight = new THREE.HemisphereLight(0xdbeeff, 0x4c6b3a, 0.78);
+    hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x557c3e, 0.92);
     scene.add(hemiLight);
 
-    sunLight = new THREE.DirectionalLight(0xfff4de, 1.48);
+    sunLight = new THREE.DirectionalLight(0xfff7e2, 1.62);
     sunLight.position.set(80, 120, 60);
     sunLight.castShadow = preset.shadows;
     sunLight.shadow.mapSize.width = preset.shadowMapSize;
