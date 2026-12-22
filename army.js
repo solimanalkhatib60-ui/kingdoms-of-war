@@ -115,6 +115,12 @@ KOW.Army = (function () {
       bucket.position.y = 1.88; human.add(bucket);
       const slit = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.045, 0.14), new THREE.MeshBasicMaterial({ color: 0x111111 }));
       slit.position.set(0, 1.87, 0.15); human.add(slit);
+      // Brass visor cross-trim & flowing knight plume crest
+      const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a93a, metalness: 0.85, roughness: 0.25 });
+      const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, 0.03), brassMat);
+      crossV.position.set(0, 1.88, 0.22); human.add(crossV);
+      const plume = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.38, 6), clothMat);
+      plume.rotation.x = -0.65; plume.position.set(0, 2.12, -0.14); human.add(plume);
     } else if (helmStyle === 'hood') {
       const hood = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.36, 7), clothMat);
       hood.position.set(0, 1.96, -0.03); human.add(hood);
@@ -152,6 +158,11 @@ KOW.Army = (function () {
     } else if (def.weapon === 'bow') {
       const arc = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.035, 6, 14, Math.PI), woodMat);
       arc.rotation.y = Math.PI / 2; wPivot.add(arc);
+      // Bowstring + nocked arrow
+      const bStr = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.9, 4), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
+      bStr.position.set(0, 0, -0.02); wPivot.add(bStr);
+      const nock = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.65, 4), woodMat);
+      nock.rotation.x = Math.PI / 2; nock.position.set(0, 0, 0.24); wPivot.add(nock);
     } else if (def.weapon === 'spear') {
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 2.5, 6), woodMat);
       shaft.rotation.x = Math.PI / 2 - 0.3; shaft.position.z = 0.65; wPivot.add(shaft);
@@ -163,9 +174,17 @@ KOW.Army = (function () {
       const headM = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.52), darkMetal);
       headM.position.y = 1.05; wPivot.add(headM);
     } else {
-      const bladeLen = def.weapon === 'greatsword' ? 1.32 : 0.96;
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.055, bladeLen, 0.11), new THREE.MeshStandardMaterial({ color: 0xd4dbe2, metalness: 0.85, roughness: 0.22 }));
-      blade.position.set(0, bladeLen * 0.5, 0.12); blade.rotation.x = 0.38; wPivot.add(blade);
+      const bladeLen = def.weapon === 'greatsword' ? 1.36 : 1.02;
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0xdce3ea, metalness: 0.9, roughness: 0.18 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4a93a, metalness: 0.85, roughness: 0.28 });
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.028, 0.24, 6), woodMat);
+      grip.position.set(0, 0.0, 0.06); grip.rotation.x = 0.38; wPivot.add(grip);
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.06), goldMat);
+      guard.position.set(0, 0.12, 0.10); guard.rotation.x = 0.38; wPivot.add(guard);
+      const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.042, 6, 6), goldMat);
+      pommel.position.set(0, -0.12, 0.02); wPivot.add(pommel);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.055, bladeLen, 0.11), steelMat);
+      blade.position.set(0, 0.14 + bladeLen * 0.48, 0.10 + bladeLen * 0.18); blade.rotation.x = 0.38; wPivot.add(blade);
     }
     armR.add(wPivot);
 
@@ -176,8 +195,26 @@ KOW.Army = (function () {
         : new THREE.Mesh(new THREE.BoxGeometry(0.08, shShape === 'kite' ? 0.84 : 0.66, 0.54), clothMat);
       shMesh.rotation.y = Math.PI / 2; if (shShape === 'round') shMesh.rotation.z = Math.PI / 2;
       shMesh.position.set(-0.08, -0.46, 0.22); armL.add(shMesh);
+      // Metallic shield boss emblem
+      const boss = new THREE.Mesh(new THREE.SphereGeometry(0.09, 7, 6), new THREE.MeshStandardMaterial({ color: 0xd4a93a, metalness: 0.85, roughness: 0.28 }));
+      boss.position.set(-0.12, -0.46, 0.26); armL.add(boss);
     }
 
+    // Waist belt + brass buckle
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.06), new THREE.MeshStandardMaterial({ color: 0xd4a93a, metalness: 0.85, roughness: 0.25 }));
+    buckle.position.set(0, 1.02, 0.23); human.add(buckle);
+    // Flowing animated kingdom cape (sways with speed & wind)
+    const capePivot = new THREE.Group();
+    capePivot.position.set(0, 1.56, -0.19);
+    const capeMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.94, 0.03),
+      new THREE.MeshStandardMaterial({ color: factionColor, roughness: 0.85, side: THREE.DoubleSide })
+    );
+    capeMesh.position.y = -0.47;
+    capePivot.add(capeMesh);
+    human.add(capePivot);
+    g.userData.cape = capePivot;
+    g.userData.human = human;
     human.add(armL); human.add(armR); g.add(human);
 
     const hpBg = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.12), new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.DoubleSide }));
@@ -596,6 +633,7 @@ KOW.Army = (function () {
         s.yaw = Math.atan2(activeTarget.x - s.x, activeTarget.z - s.z);
         if (s.cdTimer <= 0) {
           s.cdTimer = s.atkCooldown;
+          s.swingTimer = 0.36;
           if (s.weapon === 'bow' && KOW.Combat) {
             KOW.Combat.fireArrow({ x: s.x, y: s.y + 1.5, z: s.z }, { x: activeTarget.x, y: activeTarget.y + 1.3, z: activeTarget.z }, s.faction, s.atk);
           } else if (activeTarget.isPlayer && KOW.Player) {
@@ -640,9 +678,33 @@ KOW.Army = (function () {
       s.y = solInWater ? KOW.CONFIG.WATER_LEVEL - 0.52 : KOW.World.getHeight(s.x, s.z);
       s.mesh.position.set(s.x, s.y, s.z);
       s.mesh.rotation.y = s.yaw;
-      const sw = moving ? Math.sin(s.phase) * 0.6 : 0;
-      if (ud.legL && ud.legR) { ud.legL.rotation.x = sw; ud.legR.rotation.x = -sw; }
-      if (ud.armL) ud.armL.rotation.x = -sw * 0.5;
+      const nearCam = dPlayer < 75;
+      if (s.swingTimer > 0) s.swingTimer = Math.max(0, s.swingTimer - dt);
+      if (nearCam) {
+        const sw = moving ? Math.sin(s.phase) * 0.62 : 0;
+        const idleBreath = Math.sin(performance.now() * 0.0028 + (s.x || 0)) * 0.03;
+        if (ud.legL && ud.legR) { ud.legL.rotation.x = sw; ud.legR.rotation.x = -sw; }
+        if (ud.human) {
+          ud.human.position.y = (moving ? Math.abs(Math.sin(s.phase)) * 0.07 : idleBreath) + (s.mount ? 0.55 : 0);
+          ud.human.rotation.x = moving ? 0.09 : 0;
+        }
+        if (ud.cape) {
+          ud.cape.rotation.x = (moving ? 0.42 : 0.1) + Math.sin(s.phase * 1.15 + (s.z || 0)) * (moving ? 0.18 : 0.05);
+        }
+        if (s.swingTimer > 0 && ud.armR) {
+          const p = 1 - s.swingTimer / 0.36;
+          if (s.weapon === 'bow') {
+            ud.armR.rotation.x = -1.1;
+            if (ud.armL) ud.armL.rotation.x = -1.05 - Math.sin(p * Math.PI) * 0.35;
+          } else {
+            ud.armR.rotation.x = -1.9 + Math.sin(p * Math.PI) * 2.5;
+            if (ud.armL) ud.armL.rotation.x = -0.55; // shield guard raise
+          }
+        } else {
+          if (ud.armL) ud.armL.rotation.x = -sw * 0.48;
+          if (ud.armR) ud.armR.rotation.x = sw * 0.42;
+        }
+      }
       if (ud.armR) ud.armR.rotation.x = s.cdTimer > s.atkCooldown * 0.65 ? -1.45 : sw * 0.5;
       if (ud.horseLegs) ud.horseLegs.forEach((l, i) => { l.rotation.x = moving ? Math.sin(s.phase + (i % 2 ? Math.PI : 0)) * 0.5 : 0; });
     }
