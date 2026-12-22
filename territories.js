@@ -11,10 +11,32 @@ KOW.Territories = (function () {
   let scene = null;
   let guardsSpawned = false;
   let _matCache = {};
+  let _geoCache = {};
+  let lodFrame = 0;
 
   function getMat(key, factory) {
     if (!_matCache[key]) _matCache[key] = factory();
     return _matCache[key];
+  }
+
+  function getGeo(key, factory) {
+    if (!_geoCache[key]) _geoCache[key] = factory();
+    return _geoCache[key];
+  }
+
+  function disposeCaches() {
+    for (const k in _matCache) { if (_matCache[k] && _matCache[k].dispose) _matCache[k].dispose(); }
+    for (const k in _geoCache) { if (_geoCache[k] && _geoCache[k].dispose) _geoCache[k].dispose(); }
+    _matCache = {};
+    _geoCache = {};
+  }
+
+  function getLodDistances() {
+    const q = (KOW.Game && KOW.Game.getGraphicsQuality) ? KOW.Game.getGraphicsQuality() : 'medium';
+    if (q === 'low')   return { anim: 55,  stream: 190 };
+    if (q === 'high')  return { anim: 100, stream: 330 };
+    if (q === 'ultra') return { anim: 125, stream: 420 };
+    return { anim: 75, stream: 250 };
   }
 
   const DEFINITIONS = [
@@ -64,7 +86,7 @@ KOW.Territories = (function () {
   }
 
   // ── 3D Medieval Cottage Builder (with explicit door coordinates) ──
-  function createCottage(worldX, worldZ, rotY, roofHex) {
+  function createCottage(parentGroup, worldX, worldZ, rotY, roofHex) {
     const g = new THREE.Group();
     const gy = KOW.World.getHeight(worldX, worldZ);
     g.position.set(worldX, gy, worldZ);
@@ -78,42 +100,42 @@ KOW.Territories = (function () {
 
     // Stone foundation
     const base = new THREE.Mesh(
-      new THREE.BoxGeometry(5.6, 0.7, 4.4),
+      getGeo('vlg_base', () => new THREE.BoxGeometry(5.6, 0.7, 4.4)),
       getMat('vlg_stone', () => new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.95 }))
     );
     base.position.y = 0.25;
     g.add(base);
 
     // Main plaster house body
-    const body = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.0, 4.0), wallMat);
+    const body = new THREE.Mesh(getGeo('vlg_body', () => new THREE.BoxGeometry(5.2, 3.0, 4.0)), wallMat);
     body.position.y = 1.95;
     g.add(body);
 
     // Pitched gable roof
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(4.1, 2.3, 4), roofMat);
+    const roof = new THREE.Mesh(getGeo('vlg_roof', () => new THREE.ConeGeometry(4.1, 2.3, 4)), roofMat);
     roof.position.y = 4.55;
     roof.rotation.y = Math.PI / 4;
     roof.scale.set(1.05, 1.0, 0.85);
     g.add(roof);
 
     // Front wooden door (+Z face)
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.9, 0.14), doorMat);
+    const door = new THREE.Mesh(getGeo('vlg_door', () => new THREE.BoxGeometry(1.1, 1.9, 0.14)), doorMat);
     door.position.set(0, 1.25, 2.02);
     g.add(door);
 
     // Side timber beams & warm windows
-    const winL = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.12), winMat);
+    const winL = new THREE.Mesh(getGeo('vlg_win', () => new THREE.BoxGeometry(0.7, 0.7, 0.12)), winMat);
     winL.position.set(-1.45, 2.1, 2.02);
     g.add(winL);
-    const winR = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.12), winMat);
+    const winR = new THREE.Mesh(getGeo('vlg_win', () => new THREE.BoxGeometry(0.7, 0.7, 0.12)), winMat);
     winR.position.set(1.45, 2.1, 2.02);
     g.add(winR);
 
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(5.32, 0.2, 4.12), timberMat);
+    const beam = new THREE.Mesh(getGeo('vlg_beam', () => new THREE.BoxGeometry(5.32, 0.2, 4.12)), timberMat);
     beam.position.y = 3.45;
     g.add(beam);
 
-    scene.add(g);
+    parentGroup.add(g);
 
     // Door entry point in world space (slightly in front of +Z door)
     const doorLocalZ = 2.6;
@@ -123,14 +145,14 @@ KOW.Territories = (function () {
   }
 
   // ── 3D Farm Plot & Wooden Fence ──
-  function createFarmPlot(worldX, worldZ, rotY) {
+  function createFarmPlot(parentGroup, worldX, worldZ, rotY) {
     const g = new THREE.Group();
     const gy = KOW.World.getHeight(worldX, worldZ);
     g.position.set(worldX, gy, worldZ);
     g.rotation.y = rotY;
 
     const soil = new THREE.Mesh(
-      new THREE.BoxGeometry(7.2, 0.18, 5.2),
+      getGeo('vlg_soil', () => new THREE.BoxGeometry(7.2, 0.18, 5.2)),
       getMat('vlg_soil', () => new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.98 }))
     );
     soil.position.y = 0.08;
@@ -138,20 +160,20 @@ KOW.Territories = (function () {
 
     const wheatMat = getMat('vlg_wheat', () => new THREE.MeshStandardMaterial({ color: 0xd4a33b, roughness: 0.9 }));
     for (let i = -2; i <= 2; i++) {
-      const row = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.52, 0.42), wheatMat);
+      const row = new THREE.Mesh(getGeo('vlg_wheat_row', () => new THREE.BoxGeometry(6.4, 0.52, 0.42)), wheatMat);
       row.position.set(0, 0.36, i * 0.95);
       g.add(row);
     }
 
     const fenceMat = getMat('vlg_fence', () => new THREE.MeshStandardMaterial({ color: 0x6f4e37, roughness: 0.95 }));
-    const railN = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.16, 0.16), fenceMat);
+    const railN = new THREE.Mesh(getGeo('vlg_rail', () => new THREE.BoxGeometry(7.4, 0.16, 0.16)), fenceMat);
     railN.position.set(0, 0.72, -2.6);
     g.add(railN);
     const railS = railN.clone();
     railS.position.z = 2.6;
     g.add(railS);
 
-    scene.add(g);
+    parentGroup.add(g);
     return { x: worldX, z: worldZ };
   }
 
@@ -177,10 +199,10 @@ KOW.Territories = (function () {
     water.position.set(5.2, 0.88, 3.0);
     g.add(water);
 
-    scene.add(g);
+    t.settlementGroup.add(g);
   }
 
-  function createPathStrip(x1, z1, x2, z2) {
+  function createPathStrip(parentGroup, x1, z1, x2, z2) {
     const dx = x2 - x1;
     const dz = z2 - z1;
     const len = Math.hypot(dx, dz);
@@ -195,7 +217,7 @@ KOW.Territories = (function () {
     strip.rotation.x = -Math.PI / 2;
     strip.rotation.z = -Math.atan2(dx, dz);
     strip.position.set(mx, my + 0.14, mz);
-    scene.add(strip);
+    parentGroup.add(strip);
   }
 
   // ── Ambient Living Villager Builder (Non-combatant, strictly non-graphic) ──
@@ -207,15 +229,15 @@ KOW.Territories = (function () {
 
     const g = new THREE.Group();
 
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.72, 0.34), tunicMat);
+    const torso = new THREE.Mesh(getGeo('civ_torso', () => new THREE.BoxGeometry(0.56, 0.72, 0.34)), tunicMat);
     torso.position.y = 1.05;
     g.add(torso);
 
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), skinMat);
+    const head = new THREE.Mesh(getGeo('civ_head', () => new THREE.BoxGeometry(0.38, 0.38, 0.38)), skinMat);
     head.position.y = 1.66;
     g.add(head);
 
-    const legGeo = new THREE.BoxGeometry(0.2, 0.68, 0.22);
+    const legGeo = getGeo('civ_leg', () => new THREE.BoxGeometry(0.2, 0.68, 0.22));
     const legL = new THREE.Mesh(legGeo, pantsMat);
     legL.position.set(-0.15, 0.34, 0);
     g.add(legL);
@@ -223,7 +245,7 @@ KOW.Territories = (function () {
     legR.position.set(0.15, 0.34, 0);
     g.add(legR);
 
-    const armGeo = new THREE.BoxGeometry(0.17, 0.62, 0.18);
+    const armGeo = getGeo('civ_arm', () => new THREE.BoxGeometry(0.17, 0.62, 0.18));
     const armL = new THREE.Mesh(armGeo, tunicMat);
     armL.position.set(-0.39, 1.05, 0);
     g.add(armL);
@@ -237,7 +259,7 @@ KOW.Territories = (function () {
     const startZ = homeHouse ? homeHouse.doorZ : territory.z + Math.sin(angle) * 14;
     const sy = KOW.World.getHeight(startX, startZ);
     g.position.set(startX, sy, startZ);
-    scene.add(g);
+    territory.settlementGroup.add(g);
 
     const v = {
       territory,
@@ -262,6 +284,8 @@ KOW.Territories = (function () {
   function populateSettlement(t) {
     t.houses = [];
     t.farms = [];
+    t.settlementGroup = new THREE.Group();
+    scene.add(t.settlementGroup);
     if (t.type !== 'village' && t.type !== 'farm' && t.type !== 'trade') return;
 
     const roofPalette = [0x8b4513, 0x7c2d12, 0x475569, 0x6b4f35];
@@ -275,9 +299,9 @@ KOW.Territories = (function () {
       const hz = t.z + Math.sin(ang) * dist;
       // Face door back toward the village center
       const rotY = Math.atan2(t.x - hx, t.z - hz);
-      const house = createCottage(hx, hz, rotY, roofPalette[i % roofPalette.length]);
+      const house = createCottage(t.settlementGroup, hx, hz, rotY, roofPalette[i % roofPalette.length]);
       t.houses.push(house);
-      createPathStrip(t.x, t.z, house.doorX, house.doorZ);
+      createPathStrip(t.settlementGroup, t.x, t.z, house.doorX, house.doorZ);
     }
 
     for (let i = 0; i < farmCount; i++) {
@@ -286,7 +310,7 @@ KOW.Territories = (function () {
       const fx = t.x + Math.cos(ang) * dist;
       const fz = t.z + Math.sin(ang) * dist;
       const rotY = ang + Math.PI / 2;
-      const farm = createFarmPlot(fx, fz, rotY);
+      const farm = createFarmPlot(t.settlementGroup, fx, fz, rotY);
       t.farms.push(farm);
     }
 
@@ -329,7 +353,7 @@ KOW.Territories = (function () {
     territories.length = 0;
     villagers.length = 0;
     guardsSpawned = false;
-    _matCache = {};
+    disposeCaches();
 
     DEFINITIONS.forEach((def) => {
       const y = KOW.World.getHeight(def.x, def.z);
@@ -437,12 +461,17 @@ KOW.Territories = (function () {
     return found ? { x: tx, z: tz, dist: bestD } : null;
   }
 
-  function updateVillagers(dt, pp, soldiers) {
+  function updateVillagers(dt, pp, soldiers, lod) {
     for (let i = 0; i < villagers.length; i++) {
       const v = villagers[i];
       const t = v.territory;
       const dPlayerTerr = Math.hypot(pp.x - t.x, pp.z - t.z);
-      if (dPlayerTerr > 110) continue; // LOD cull far villages
+      // Tier 3: outside stream radius -> culled with parent settlementGroup (0 AI/GPU cost)
+      if (dPlayerTerr > lod.stream) continue;
+      // Tier 2: distant silhouette -> lightweight throttled simulation (every 4th frame)
+      const isFullSim = dPlayerTerr <= lod.anim;
+      if (!isFullSim && ((lodFrame + i) & 3) !== 0) continue;
+      const effDt = isFullSim ? dt : dt * 4;
 
       const threat = findNearestThreat(v.x, v.z, t.owner, 18, pp, soldiers);
 
@@ -450,7 +479,7 @@ KOW.Territories = (function () {
         v.group.visible = false;
         const dangerNear = findNearestThreat(v.x, v.z, t.owner, 24, pp, soldiers);
         if (!dangerNear) {
-          v.shelterTimer += dt;
+          v.shelterTimer += effDt;
           if (v.shelterTimer >= 6.0) {
             v.state = 'walk';
             v.shelterTimer = 0;
@@ -496,7 +525,7 @@ KOW.Territories = (function () {
       }
 
       if (v.state === 'work') {
-        v.waitTimer -= dt;
+        v.waitTimer -= effDt;
         v.phase += dt * 4.2;
         v.armL.rotation.x = Math.sin(v.phase) * 0.45 - 0.35;
         v.armR.rotation.x = -Math.sin(v.phase) * 0.45 - 0.35;
@@ -516,20 +545,22 @@ KOW.Territories = (function () {
       const moveSpd = v.state === 'flee' ? v.speed * 2.15 : v.speed;
 
       if (dist > 0.6) {
-        const step = Math.min(dist, moveSpd * dt);
+        const step = Math.min(dist, moveSpd * effDt);
         v.x += (dx / dist) * step;
         v.z += (dz / dist) * step;
         const gy = KOW.World.getHeight(v.x, v.z);
         v.group.position.set(v.x, gy, v.z);
         v.group.rotation.y = Math.atan2(dx, dz);
 
-        // Limb swing animation
-        v.phase += dt * (v.state === 'flee' ? 14 : 7.5);
-        const amp = v.state === 'flee' ? 0.78 : 0.45;
-        v.legL.rotation.x = Math.sin(v.phase) * amp;
-        v.legR.rotation.x = -Math.sin(v.phase) * amp;
-        v.armL.rotation.x = -Math.sin(v.phase) * amp;
-        v.armR.rotation.x = Math.sin(v.phase) * amp;
+        // Limb swing animation only in Tier 1 (full sim near player)
+        if (isFullSim) {
+          v.phase += effDt * (v.state === 'flee' ? 14 : 7.5);
+          const amp = v.state === 'flee' ? 0.78 : 0.45;
+          v.legL.rotation.x = Math.sin(v.phase) * amp;
+          v.legR.rotation.x = -Math.sin(v.phase) * amp;
+          v.armL.rotation.x = -Math.sin(v.phase) * amp;
+          v.armR.rotation.x = Math.sin(v.phase) * amp;
+        }
       } else {
         if (v.state === 'walk') {
           v.state = 'work';
@@ -542,15 +573,25 @@ KOW.Territories = (function () {
   }
 
   function update(dt) {
+    lodFrame++;
     if (!guardsSpawned) spawnVillageGuardsOnce();
 
     const pp = KOW.Player ? KOW.Player.getPosition() : { x: 0, z: 208 };
     const soldiers = KOW.Army ? KOW.Army.getSoldiers() : null;
+    const lod = getLodDistances();
     const tNow = performance.now() * 0.002;
 
     for (const t of territories) {
-      const f = t.group && t.group.getObjectByName('terr_flag');
-      if (f) f.rotation.y = Math.sin(tNow * 2.1 + t.x) * 0.2;
+      const dTerr = Math.hypot(pp.x - t.x, pp.z - t.z);
+      // Smart Region Streaming: hide far settlements & skip flag animation
+      if (t.settlementGroup) {
+        const shouldShow = dTerr <= lod.stream;
+        if (t.settlementGroup.visible !== shouldShow) t.settlementGroup.visible = shouldShow;
+      }
+      if (dTerr <= lod.stream + 90) {
+        const f = t.group && t.group.getObjectByName('terr_flag');
+        if (f) f.rotation.y = Math.sin(tNow * 2.1 + t.x) * 0.2;
+      }
 
       // Dynamic counts for ALL 10 independent kingdoms
       const counts = {};
@@ -583,7 +624,7 @@ KOW.Territories = (function () {
       }
     }
 
-    updateVillagers(dt, pp, soldiers);
+    updateVillagers(dt, pp, soldiers, lod);
     // Territory income is collected once per 10s cycle inside KOW.Economy.update() (zero double-counting)
   }
 
@@ -614,5 +655,7 @@ KOW.Territories = (function () {
     factionColor, factionLabel, serialize, hydrate,
     getOwnedCount(fid) { return territories.filter((t) => t.owner === fid).length; },
     getVillagers() { return villagers; },
+    getLodDistances,
+    disposeCaches,
   };
 })();
