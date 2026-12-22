@@ -153,18 +153,26 @@ KOW.World = (function () {
   }
 
   function buildWater() {
-    const geo = new THREE.PlaneGeometry(KOW.CONFIG.WORLD_SIZE, KOW.CONFIG.WORLD_SIZE, 1, 1);
+    const size = KOW.CONFIG.WORLD_SIZE * 2.2;
+    const geo = new THREE.PlaneGeometry(size, size, 32, 32);
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshStandardMaterial({
-      color: 0x2a6f97,
-      roughness: 0.18,
-      metalness: 0.35,
+      color: 0x1d6fa5,
+      roughness: 0.22,
+      metalness: 0.28,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.84,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     });
     waterMesh = new THREE.Mesh(geo, mat);
     waterMesh.position.y = KOW.CONFIG.WATER_LEVEL;
-    waterMesh.receiveShadow = true;
+    waterMesh.frustumCulled = false;
+    waterMesh.renderOrder = 2;
+    waterMesh.receiveShadow = !!(sunLight && sunLight.castShadow);
     scene.add(waterMesh);
   }
 
