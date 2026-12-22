@@ -357,6 +357,7 @@ KOW.UI = (function () {
     if (id === 'modal-missions') renderMissionsMenu();
     if (id === 'modal-leaderboard') renderLeaderboard();
     if (id === 'modal-diplomacy') renderDiplomacy();
+    if (id === 'modal-market') renderMarket();
     if (id === 'modal-map') renderTerritoryMap();
     if (id === 'modal-medical') renderMedicalMenu();
     if (id === 'modal-treasury') renderTreasuryMenu();
@@ -415,14 +416,22 @@ KOW.UI = (function () {
         <div class="card-stats">HP ${def.hp} • ATK ${def.atk} • DEF ${def.def} • SPD ${def.speed}</div>
         <div class="card-effect">Strong vs: ${def.strongVs} | Weak vs: ${def.weakVs}</div>
         <div class="card-cost">${costStr}</div>
-        <button class="btn-gold"${isFull ? ' disabled style="opacity:0.5;cursor:not-allowed;"' : ''}>${isFull ? 'Army Full (50/50)' : 'Recruit'}</button>
+        <div style="display:flex;gap:6px;">
+          <button class="btn-gold" data-n="1" style="flex:1;"${isFull ? ' disabled style="opacity:0.5;cursor:not-allowed;"' : ''}>${isFull ? 'Full (50/50)' : 'Recruit +1'}</button>
+          <button class="btn-sm" data-n="5" style="padding:8px 10px;font-weight:700;"${isFull ? ' disabled style="opacity:0.5;cursor:not-allowed;"' : ''}>+5</button>
+        </div>
       `;
-      card.querySelector('button').onclick = () => {
-        const res = KOW.Economy.recruitSoldier(def.id);
-        toast(res.msg, res.ok ? 'good' : 'warn');
-        updateHUD();
-        renderArmyMenu();
-      };
+      card.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          const n = parseInt(btn.dataset.n, 10) || 1;
+          const res = n > 1 && KOW.Economy.recruitMultiple
+            ? KOW.Economy.recruitMultiple(def.id, n)
+            : KOW.Economy.recruitSoldier(def.id);
+          toast(res.msg, res.ok ? 'good' : 'warn');
+          updateHUD();
+          renderArmyMenu();
+        };
+      });
       grid.appendChild(card);
     }
   }
@@ -461,6 +470,38 @@ KOW.UI = (function () {
       const tr = document.createElement('tr');
       tr.innerHTML = `<td>#${i + 1}</td><td>${r.name}</td><td>${r.strength}</td><td>${r.castle}</td><td>${r.resources}</td><td>${r.victories}</td>`;
       tbody.appendChild(tr);
+    });
+  }
+
+  function renderMarket() {
+    const body = document.getElementById('market-body');
+    if (!body || !KOW.MARKET_PRICES) return;
+    const res = KOW.Economy.resources;
+    const mEarn = (KOW.Economy.getTreasurySummary().treasury || {}).marketEarnings || 0;
+    let rows = `<div class="list-row" style="background:rgba(234,179,8,0.14);border:1px solid #f4d06f;">
+      <div><strong>🪙 الرصيد الحالي: <span style="color:#f4d06f;">${Math.round(res.gold)}</span></strong><div class="muted">إجمالي أرباح السوق: +${mEarn} 🪙</div></div>
+      <div class="muted" style="font-size:0.8rem;">بع الموارد لتجنيد جنودك</div>
+    </div>`;
+    for (const [key, info] of Object.entries(KOW.MARKET_PRICES)) {
+      const have = Math.floor(res[key] || 0);
+      const btns = info.lots.map((lot) => {
+        const gain = Math.round(lot * info.sellPerUnit);
+        const dis = have < lot ? ' disabled style="opacity:0.45;cursor:not-allowed;"' : '';
+        return `<button class="btn-sm" data-k="${key}" data-q="${lot}"${dis}>بيع ${lot} (+${gain}🪙)</button>`;
+      }).join('');
+      rows += `<div class="list-row">
+        <div><strong>${info.icon} ${info.label}</strong><div class="muted">لديك: <strong>${have}</strong> • السعر: ${info.sellPerUnit}🪙 للقطعة</div></div>
+        <div class="btn-group">${btns}</div>
+      </div>`;
+    }
+    body.innerHTML = rows;
+    body.querySelectorAll('button[data-k]').forEach((b) => {
+      b.onclick = () => {
+        const r = KOW.Economy.sellResource(b.dataset.k, parseInt(b.dataset.q, 10));
+        toast(r.msg, r.ok ? 'good' : 'warn');
+        updateHUD();
+        renderMarket();
+      };
     });
   }
 
