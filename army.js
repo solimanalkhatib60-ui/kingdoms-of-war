@@ -9,6 +9,7 @@ KOW.Army = (function () {
   const siegeEngines = [];
   let currentCommand = 'follow';
   let commandTarget = { x: 0, z: -115 };
+  let targetCastleId = null;
   let healedTotalCount = 0;
 
   function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
@@ -241,22 +242,25 @@ KOW.Army = (function () {
     if (!def || !scene) return null;
     const maxPlayerCap = KOW.CONFIG.MAX_PLAYER_SOLDIERS || 50;
     if (factionId === 'player') {
+      // STRICT PLAYER CAP: Count ONLY active/alive player soldiers — never enemy/AI/dead soldiers!
       let playerAlive = 0;
       for (let i = 0; i < soldiers.length; i++) {
-        if (soldiers[i].faction === 'player' && soldiers[i].state !== 'defeated') playerAlive++;
+        const ps = soldiers[i];
+        if (ps.faction === 'player' && ps.state !== 'defeated' && ps.active !== false) playerAlive++;
       }
       if (playerAlive >= maxPlayerCap) return null;
+    } else {
+      // AI/enemy armies respect global alive cap & local density limit
+      const maxCap = KOW.GRAPHICS_PRESETS[KOW.Game ? KOW.Game.getGraphicsQuality() : 'medium'].maxSoldiers;
+      let aliveTotal = 0, localCount = 0;
+      for (let i = 0; i < soldiers.length; i++) {
+        const o = soldiers[i];
+        if (o.state === 'defeated' || o.active === false) continue;
+        aliveTotal++;
+        if (o.faction === factionId && Math.hypot(o.x - x, o.z - z) < 30) localCount++;
+      }
+      if (aliveTotal >= maxCap || localCount >= 28) return null;
     }
-    const maxCap = KOW.GRAPHICS_PRESETS[KOW.Game ? KOW.Game.getGraphicsQuality() : 'medium'].maxSoldiers;
-    if (soldiers.length >= maxCap) return null;
-    // Prevent overcrowding in one spot (controlled local density limit)
-    let localCount = 0;
-    for (let i = 0; i < soldiers.length; i++) {
-      const o = soldiers[i];
-      if (o.state !== 'defeated' && o.faction === factionId && Math.hypot(o.x - x, o.z - z) < 30) localCount++;
-    }
-    const localLimit = factionId === 'player' ? maxPlayerCap : 28;
-    if (localCount >= localLimit) return null;
 
     const y = KOW.World.getHeight(x, z);
     const mesh = buildSoldierMesh(def, faction.color);
@@ -277,6 +281,8 @@ KOW.Army = (function () {
       inSafeZone: false,
       x, y, z, yaw: 0, holdX: x, holdZ: z,
       phase: Math.random() * Math.PI * 2, active: true, mesh,
+      squadRole: Math.random() < 0.62 ? 'breacher' : 'guard',
+      stuckTimer: 0, prevX: x, prevZ: z, sideSign: Math.random() < 0.5 ? 1 : -1,
     };
     soldiers.push(s);
     return s;
@@ -378,20 +384,52 @@ KOW.Army = (function () {
     spawnSiegeEngines();
   }
 
-  function issueCommand(cmdId, targetPos) {
+  function findEnemyCastleById(castleId) {
+    if (!castleId || !KOW.Castle || !KOW.Castle.castles) return null;
+    const c = KOW.Castle.castles.find((x) => x.id === castleId);
+    return (c && c.faction !== 'player') ? c : null;
+  }
+
+  function findNearestEnemyCastle(x, z, myFaction, maxDist) {
+    if (!KOW.Castle || !KOW.Castle.castles) return null;
+    let best = null, bd = maxDist || Infinity;
+    for (const c of KOW.Castle.castles) {
+      if (c.faction === myFaction) continue;
+      const d = Math.hypot(c.x - x, c.z - z);
+      if (d < bd) { bd = d; best = c; }
+    }
+    return best;
+  }
+
+  function issueCommand(cmdId, targetPos, castleId) {
     currentCommand = cmdId;
     if (targetPos) commandTarget = targetPos;
     const p = KOW.Player ? KOW.Player.getPosition() : { x: 0, z: 72 };
+    if (castleId) {
+      targetCastleId = castleId;
+    } else if (cmdId === 'attack' || cmdId === 'charge') {
+      const ec = findNearestEnemyCastle(p.x, p.z, 'player', 260);
+      if (ec) { targetCastleId = ec.id; commandTarget = { x: ec.x, z: ec.z }; }
+    } else if (cmdId === 'follow' || cmdId === 'hold' || cmdId === 'defend' || cmdId === 'retreat' || cmdId === 'protect' || cmdId === 'line') {
+      targetCastleId = null;
+    }
     let idx = 0;
     for (const s of soldiers) {
       if (s.faction !== 'player' || s.state !== 'active') continue;
+      s.squadRole = (idx % 5 < 3) ? 'breacher' : 'guard';
       if (cmdId === 'hold') { s.holdX = s.x; s.holdZ = s.z; }
       else if (cmdId === 'line') { s.holdX = p.x + ((idx % 8) - 3.5) * 2.4; s.holdZ = p.z - 5 - Math.floor(idx / 8) * 2.4; }
       idx++;
     }
     if (KOW.Audio && KOW.Audio.orderShout) KOW.Audio.orderShout(cmdId);
     else if (KOW.Audio) KOW.Audio.horn();
-    if (KOW.UI) { const c = KOW.ARMY_COMMANDS.find((a) => a.id === cmdId); KOW.UI.toast(`Army Order: ${c ? c.label : cmdId}`); }
+    if (KOW.UI) {
+      const c = KOW.ARMY_COMMANDS.find((a) => a.id === cmdId);
+      const tc = findEnemyCastleById(targetCastleId);
+      KOW.UI.toast(tc && (cmdId === 'target' || cmdId === 'attack' || cmdId === 'charge')
+        ? `⚔️ Siege Order: Attacking ${tc.name}! Breachers targeting main gate.`
+        : `Army Order: ${c ? c.label : cmdId}`);
+    }
     if (KOW.Multiplayer && KOW.Multiplayer.isConnected()) KOW.Multiplayer.sendArmyCommand(cmdId, commandTarget);
   }
 
@@ -445,6 +483,7 @@ KOW.Army = (function () {
       // Strictly non-graphic defeat: kneel/surrender/fall, then move to recovering pool!
       s.state = 'defeated';
       s.active = false;
+      if (s.faction === 'player' && KOW.UI && KOW.UI.updateHUD) KOW.UI.updateHUD();
       s.mesh.rotation.x = -Math.PI * 0.42;
       if (KOW.Combat) KOW.Combat.spawnDustBurst(s.x, s.y + 0.8, s.z, 7, 0xd8cdb8);
       if (attackerFaction === 'player' && !s.rewarded && KOW.Economy) {
@@ -608,26 +647,106 @@ KOW.Army = (function () {
         continue;
       }
 
-      // ---- ACTIVE COMBAT / MOVEMENT / AI KINGDOM STRATEGY ----
+      // ---- ACTIVE COMBAT / COORDINATED CASTLE SIEGE AI / PATHFINDING ----
       let goalX = s.x, goalZ = s.z;
       const aiOrder = s.faction !== 'player' && KOW.AIKingdoms ? KOW.AIKingdoms.getOrdersFor(s.faction) : null;
-      const enemy = findNearestEnemy(s.x, s.z, s.faction, s.faction === 'player' ? (currentCommand === 'attack' || currentCommand === 'charge' ? 160 : 30) : 34);
+      const enemy = findNearestEnemy(s.x, s.z, s.faction, s.faction === 'player' ? (currentCommand === 'attack' || currentCommand === 'charge' || currentCommand === 'target' ? 65 : 30) : 34);
+      let siegeGateTarget = null;
+      let siegeCastle = null;
+
+      if (s.faction === 'player' && (currentCommand === 'target' || currentCommand === 'attack' || currentCommand === 'charge')) {
+        siegeCastle = findEnemyCastleById(targetCastleId);
+        if (targetCastleId && !siegeCastle) targetCastleId = null;
+      } else if (aiOrder && aiOrder.strategy !== 'retreat' && KOW.Castle) {
+        const nearEC = findNearestEnemyCastle(aiOrder.targetPos.x, aiOrder.targetPos.z, s.faction, 55);
+        if (nearEC) siegeCastle = nearEC;
+      }
 
       if (s.faction === 'player') {
         if (currentCommand === 'follow') { goalX = pp.x + Math.cos(pIdx * 1.0) * (4.5 + (pIdx % 3) * 2.3); goalZ = pp.z + Math.sin(pIdx * 1.0) * (4.5 + (pIdx % 3) * 2.3); }
         else if (currentCommand === 'retreat' || currentCommand === 'protect') { goalX = home.x + ((pIdx % 6) - 2.5) * 3; goalZ = home.z + 16 + Math.floor(pIdx / 6) * 3; }
         else if (currentCommand === 'hold' || currentCommand === 'line') { goalX = s.holdX; goalZ = s.holdZ; }
-        else if (currentCommand === 'target') { goalX = commandTarget.x + ((pIdx % 5) - 2) * 2.5; goalZ = commandTarget.z + Math.floor(pIdx / 5) * 2.5; }
-        else if ((currentCommand === 'attack' || currentCommand === 'charge') && enemy) { goalX = enemy.x; goalZ = enemy.z; }
         else if (currentCommand === 'defend') { goalX = pp.x + Math.cos(pIdx * 0.85) * 7.5; goalZ = pp.z + Math.sin(pIdx * 0.85) * 7.5; }
+        else if (siegeCastle && KOW.Castle && KOW.Castle.getGateWorldPos) {
+          const gi = KOW.Castle.getGateWorldPos(siegeCastle);
+          const gate = KOW.Castle.getMainGate ? KOW.Castle.getMainGate(siegeCastle) : null;
+          const breached = KOW.Castle.isGateBreached ? KOW.Castle.isGateBreached(siegeCastle) : (!gate || gate.destroyed);
+          const inside = KOW.Castle.isPointInsideCastle ? KOW.Castle.isPointInsideCastle(siegeCastle, s.x, s.z) : false;
+          const flag = KOW.Castle.getCaptureWorldPos(siegeCastle);
+          const dGate = Math.hypot(gi.gateX - s.x, gi.gateZ - s.z);
+          const dOut = Math.hypot(gi.outX - s.x, gi.outZ - s.z);
+          const spread = ((pIdx % 5) - 2) * 1.9;
+          const perpX = Math.cos(siegeCastle.rot), perpZ = -Math.sin(siegeCastle.rot);
+
+          if (!breached && gate && !gate.destroyed) {
+            if (s.squadRole === 'breacher' || !enemy) {
+              if (dOut > 12 && dGate > 12) {
+                goalX = gi.outX + perpX * spread;
+                goalZ = gi.outZ + perpZ * spread;
+              } else {
+                goalX = gi.gateX + perpX * (spread * 0.65);
+                goalZ = gi.gateZ + perpZ * (spread * 0.65);
+                siegeGateTarget = { castle: siegeCastle, gate, x: gi.gateX, z: gi.gateZ };
+              }
+            } else if (enemy) {
+              goalX = enemy.x; goalZ = enemy.z;
+            }
+          } else {
+            if (!inside) {
+              if (dOut > 11 && dGate > 11) {
+                goalX = gi.outX + perpX * (spread * 0.4);
+                goalZ = gi.outZ + perpZ * (spread * 0.4);
+              } else if (dGate > 5.0) {
+                goalX = gi.gateX;
+                goalZ = gi.gateZ;
+              } else {
+                goalX = gi.inX;
+                goalZ = gi.inZ;
+              }
+            } else {
+              const insideEnemy = enemy && KOW.Castle.isPointInsideCastle && KOW.Castle.isPointInsideCastle(siegeCastle, enemy.x, enemy.z);
+              if (insideEnemy) { goalX = enemy.x; goalZ = enemy.z; }
+              else { goalX = flag.x + Math.cos(pIdx * 1.2) * 4.5; goalZ = flag.z + Math.sin(pIdx * 1.2) * 4.5; }
+            }
+          }
+        } else if (currentCommand === 'target') {
+          goalX = commandTarget.x + ((pIdx % 5) - 2) * 2.5;
+          goalZ = commandTarget.z + Math.floor(pIdx / 5) * 2.5;
+        } else if ((currentCommand === 'attack' || currentCommand === 'charge') && enemy) {
+          goalX = enemy.x; goalZ = enemy.z;
+        } else if (currentCommand === 'attack' || currentCommand === 'charge') {
+          goalX = pp.x + Math.cos(pIdx * 0.9) * 6.0;
+          goalZ = pp.z + Math.sin(pIdx * 0.9) * 6.0;
+        }
         pIdx++;
       } else if (aiOrder) {
-        goalX = aiOrder.targetPos.x + (Math.sin(pIdx * 1.7 + s.x * 0.01) * 6);
-        goalZ = aiOrder.targetPos.z + (Math.cos(pIdx * 1.7 + s.z * 0.01) * 6);
-        if (enemy && aiOrder.strategy !== 'retreat') { goalX = enemy.x; goalZ = enemy.z; }
+        if (siegeCastle && KOW.Castle && KOW.Castle.getGateWorldPos) {
+          const gi = KOW.Castle.getGateWorldPos(siegeCastle);
+          const gate = KOW.Castle.getMainGate ? KOW.Castle.getMainGate(siegeCastle) : null;
+          const breached = KOW.Castle.isGateBreached ? KOW.Castle.isGateBreached(siegeCastle) : (!gate || gate.destroyed);
+          const inside = KOW.Castle.isPointInsideCastle ? KOW.Castle.isPointInsideCastle(siegeCastle, s.x, s.z) : false;
+          const flag = KOW.Castle.getCaptureWorldPos(siegeCastle);
+          if (!breached && gate && !gate.destroyed) {
+            goalX = gi.gateX; goalZ = gi.gateZ;
+            if (Math.hypot(gi.gateX - s.x, gi.gateZ - s.z) < 6.5) {
+              siegeGateTarget = { castle: siegeCastle, gate, x: gi.gateX, z: gi.gateZ };
+            }
+          } else if (!inside) {
+            goalX = Math.hypot(gi.gateX - s.x, gi.gateZ - s.z) > 6 ? gi.gateX : gi.inX;
+            goalZ = Math.hypot(gi.gateX - s.x, gi.gateZ - s.z) > 6 ? gi.gateZ : gi.inZ;
+          } else {
+            goalX = flag.x; goalZ = flag.z;
+          }
+        } else {
+          goalX = aiOrder.targetPos.x + (Math.sin(pIdx * 1.7 + s.x * 0.01) * 6);
+          goalZ = aiOrder.targetPos.z + (Math.cos(pIdx * 1.7 + s.z * 0.01) * 6);
+        }
+        if (enemy && aiOrder.strategy !== 'retreat' && (!siegeGateTarget || Math.hypot(enemy.x - s.x, enemy.z - s.z) < 12)) {
+          goalX = enemy.x; goalZ = enemy.z;
+          siegeGateTarget = null;
+        }
       }
 
-      // Hostile AI treats the human player as a REAL enemy target!
       const dPlayer = Math.hypot(pp.x - s.x, pp.z - s.z);
       const isHostileToPlayer = s.faction !== 'player' && (!KOW.Economy || KOW.Economy.diplomacy[s.faction] !== 'Allied');
       const dEnemy = enemy ? Math.hypot(enemy.x - s.x, enemy.z - s.z) : Infinity;
@@ -636,7 +755,6 @@ KOW.Army = (function () {
       const activeTarget = targetPlayer ? { x: pp.x, y: pp.y, z: pp.z, isPlayer: true } : enemy;
       const dTarget = activeTarget ? Math.hypot(activeTarget.x - s.x, activeTarget.z - s.z) : Infinity;
       if (targetPlayer && (!aiOrder || aiOrder.strategy !== 'retreat')) {
-        // Slight angular surround offset so multiple enemies encircle the player
         const ang = (parseInt(s.id.slice(-3), 10) % 6) * (Math.PI / 3);
         goalX = pp.x + Math.cos(ang) * 1.6;
         goalZ = pp.z + Math.sin(ang) * 1.6;
@@ -660,16 +778,41 @@ KOW.Army = (function () {
             if (dPlayer < 45 && KOW.Audio && KOW.Audio.clash) KOW.Audio.clash();
           }
         }
+      } else if (siegeGateTarget && Math.hypot(siegeGateTarget.x - s.x, siegeGateTarget.z - s.z) <= Math.max(s.range + 2.8, 5.2)) {
+        s.yaw = Math.atan2(siegeGateTarget.x - s.x, siegeGateTarget.z - s.z);
+        if (s.cdTimer <= 0) {
+          s.cdTimer = s.atkCooldown;
+          s.swingTimer = 0.36;
+          if (KOW.Castle && KOW.Castle.damageBuilding) {
+            KOW.Castle.damageBuilding(siegeGateTarget.castle, siegeGateTarget.gate, Math.max(6, Math.round(s.atk * 0.9)));
+          }
+          if (KOW.Combat) KOW.Combat.spawnDustBurst(siegeGateTarget.x, s.y + 1.5, siegeGateTarget.z, 4, 0xc2b6a1);
+          if (dPlayer < 48 && KOW.Audio && KOW.Audio.clash) KOW.Audio.clash();
+        }
       } else {
-        const dx = goalX - s.x, dz = goalZ - s.z;
+        let dx = goalX - s.x, dz = goalZ - s.z;
         const d = Math.hypot(dx, dz);
         if (d > 1.4) {
+          const moved = Math.hypot(s.x - (s.prevX || s.x), s.z - (s.prevZ || s.z));
+          if (moved < 0.08 * dt * 60 * 0.25) s.stuckTimer = (s.stuckTimer || 0) + dt;
+          else s.stuckTimer = Math.max(0, (s.stuckTimer || 0) - dt * 2);
+          let dirX = dx / d, dirZ = dz / d;
+          if (s.stuckTimer > 0.35) {
+            const perpX = -dirZ * s.sideSign;
+            const perpZ = dirX * s.sideSign;
+            dirX = perpX * 0.85 + dirX * 0.15;
+            dirZ = perpZ * 0.85 + dirZ * 0.15;
+            const dl = Math.hypot(dirX, dirZ) || 1;
+            dirX /= dl; dirZ /= dl;
+            if (s.stuckTimer > 1.6) { s.sideSign *= -1; s.stuckTimer = 0.4; }
+          }
+          s.prevX = s.x; s.prevZ = s.z;
           const inWaterS = KOW.World.isWater && KOW.World.isWater(s.x, s.z);
           const waterMult = inWaterS ? 0.52 : 1.0;
           const speedMult = (s.faction === 'player' && currentCommand === 'charge') ? 1.32 : 1.0;
-          s.x += (dx / d) * s.speed * speedMult * waterMult * dt;
-          s.z += (dz / d) * s.speed * speedMult * waterMult * dt;
-          s.yaw = Math.atan2(dx, dz);
+          s.x += dirX * s.speed * speedMult * waterMult * dt;
+          s.z += dirZ * s.speed * speedMult * waterMult * dt;
+          s.yaw = Math.atan2(dirX, dirZ);
           s.phase += dt * 10;
           moving = true;
         }
@@ -730,7 +873,7 @@ KOW.Army = (function () {
     init, update, spawnSoldier, issueCommand, sendWoundedToHospital, beginSelfTreatment,
     findNearestEnemy, damageSoldier, fireNearestSiege,
     getSoldiers() { return soldiers; },
-    getPlayerSoldierCount() { return soldiers.filter((s) => s.faction === 'player' && s.state !== 'defeated').length; },
+    getPlayerSoldierCount() { return soldiers.filter((s) => s.faction === 'player' && s.state !== 'defeated' && s.active !== false).length; },
     getInjuredCount() { return soldiers.filter((s) => s.faction === 'player' && (s.state === 'injured_retreat' || s.state === 'recovering' || (s.state !== 'defeated' && s.hp < s.maxHp))).length; },
     getWoundedList() {
       return soldiers
@@ -756,6 +899,7 @@ KOW.Army = (function () {
       return count;
     },
     getCommand() { return currentCommand; },
+    getTargetCastleId() { return targetCastleId; },
     getSiegeEngines() { return siegeEngines; },
   };
 })();
