@@ -100,9 +100,9 @@ KOW.World = (function () {
     return h;
   }
 
-  function buildTerrain() {
+  function buildTerrain(preset) {
     const size = KOW.CONFIG.WORLD_SIZE;
-    const segs = 140;
+    const segs = (preset && preset.terrainSegs) ? preset.terrainSegs : 100;
     const geo = new THREE.PlaneGeometry(size, size, segs, segs);
     geo.rotateX(-Math.PI / 2);
 
@@ -229,7 +229,7 @@ KOW.World = (function () {
 
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * sc, 0.42 * sc, 3.6 * sc, 6), trunkMat);
       trunk.position.y = 1.8 * sc;
-      trunk.castShadow = true;
+      trunk.castShadow = !!(sunLight && sunLight.castShadow);
       t.add(trunk);
 
       if (isPine) {
@@ -239,13 +239,13 @@ KOW.World = (function () {
             pineMat
           );
           cone.position.y = (3.4 + tier * 1.8) * sc;
-          cone.castShadow = true;
+          cone.castShadow = !!(sunLight && sunLight.castShadow);
           t.add(cone);
         }
       } else {
         const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1 * sc, 0), oakMat);
         crown.position.y = 4.5 * sc;
-        crown.castShadow = true;
+        crown.castShadow = !!(sunLight && sunLight.castShadow);
         t.add(crown);
       }
       t.position.set(x, y, z);
@@ -325,13 +325,13 @@ KOW.World = (function () {
   function init(threeScene, preset) {
     scene = threeScene;
     baseFogDensity = preset.fogDensity;
-    scene.fog = new THREE.FogExp2(0x9ab8d3, baseFogDensity);
+    scene.fog = new THREE.FogExp2(0xa8c8e6, baseFogDensity);
 
     // Lights
-    hemiLight = new THREE.HemisphereLight(0xcce4ff, 0x455e36, 0.65);
+    hemiLight = new THREE.HemisphereLight(0xdbeeff, 0x4c6b3a, 0.78);
     scene.add(hemiLight);
 
-    sunLight = new THREE.DirectionalLight(0xfff1d6, 1.35);
+    sunLight = new THREE.DirectionalLight(0xfff4de, 1.48);
     sunLight.position.set(80, 120, 60);
     sunLight.castShadow = preset.shadows;
     sunLight.shadow.mapSize.width = preset.shadowMapSize;
@@ -349,7 +349,7 @@ KOW.World = (function () {
     moonLight.position.set(-70, 90, -50);
     scene.add(moonLight);
 
-    buildTerrain();
+    buildTerrain(preset);
     buildWater();
     // Stone bridge where N-S road crosses winding river
     addBridge(0, 0, 0);
@@ -430,6 +430,17 @@ KOW.World = (function () {
         buildTrees(preset.treeCount);
         buildRain(preset.rainCount);
       }
+    },
+    getNearestTree(x, z, maxDist = 5.2) {
+      if (!treesGroup || !treesGroup.children) return null;
+      let best = null, bd = maxDist;
+      for (let i = 0; i < treesGroup.children.length; i++) {
+        const t = treesGroup.children[i];
+        if (!t || !t.position) continue;
+        const d = Math.hypot(t.position.x - x, t.position.z - z);
+        if (d < bd) { bd = d; best = t; }
+      }
+      return best ? { x: best.position.x, y: best.position.y, z: best.position.z, dist: bd } : null;
     },
     ruinsPos,
     villagePos,
