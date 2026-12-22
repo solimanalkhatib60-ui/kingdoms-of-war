@@ -34,7 +34,7 @@ KOW.Army = (function () {
     const leatherMat = new THREE.MeshStandardMaterial({ color: 0x4f3622, roughness: 0.88 });
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.86 });
 
-    const yOff = def.mount ? 0.92 : 0;
+    const yOff = def.mount ? 0.56 : 0;
 
     if (def.mount) {
       const horseG = new THREE.Group();
@@ -63,7 +63,7 @@ KOW.Army = (function () {
 
     const mkLeg = (side) => {
       const hip = new THREE.Group();
-      hip.position.set(side * 0.14, 0.86, 0);
+      hip.position.set(side * (def.mount ? 0.43 : 0.14), 0.86, def.mount ? -0.04 : 0);
       const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.09, 0.44, 7), clothMat);
       thigh.position.y = -0.22; hip.add(thigh);
       const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.38, 7), def.def >= 10 ? armorMat : leatherMat);
@@ -73,6 +73,10 @@ KOW.Army = (function () {
       return hip;
     };
     const legL = mkLeg(-1); const legR = mkLeg(1);
+    if (def.mount) {
+      legL.rotation.z = -0.16; legR.rotation.z = 0.16;
+      legL.rotation.x = -0.26; legR.rotation.x = -0.26;
+    }
     human.add(legL); human.add(legR);
 
     const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.32, 8), clothMat);
@@ -273,7 +277,7 @@ KOW.Army = (function () {
       hp: def.hp, maxHp: def.hp, stamina: def.stamina,
       atk: def.atk, def: def.def, speed: def.speed, range: def.range,
       atkCooldown: def.atkCooldown, cdTimer: Math.random() * 0.5,
-      staggerTimer: 0, weapon: def.weapon, isHealer: !!def.isHealer,
+      staggerTimer: 0, weapon: def.weapon, isHealer: !!def.isHealer, mount: !!def.mount, swimming: false,
       state: 'active', // 'active' | 'injured_retreat' | 'recovering' | 'defeated'
       treatElapsed: 0,
       treatDuration: 0,
@@ -544,7 +548,7 @@ KOW.Army = (function () {
         const closeThreat = findNearestEnemy(s.x, s.z, s.faction, 9);
         if (closeThreat && s.hp < s.maxHp * 0.65) {
           s.state = 'injured_retreat';
-          if (ud.human) ud.human.position.y = s.type === 'cavalry' ? 0.92 : 0;
+          if (ud.human) ud.human.position.y = s.mount ? 0.56 : 0;
           if (ud.armL) ud.armL.rotation.z = 0;
           if (ud.armR) ud.armR.rotation.z = 0;
           continue;
@@ -559,7 +563,7 @@ KOW.Army = (function () {
         setBandages(s, true);
 
         // 4-phase realistic self-treatment animation
-        const baseY = s.type === 'cavalry' ? 0.92 : 0;
+        const baseY = s.mount ? 0.56 : 0;
         if (pct < 0.15) {
           // Phase 1: Sit / kneel down smoothly
           const k = pct / 0.15;
@@ -835,7 +839,16 @@ KOW.Army = (function () {
         s.x = sc.x; s.z = sc.z;
       }
       const solInWater = KOW.World.isWater && KOW.World.isWater(s.x, s.z);
-      s.y = solInWater ? KOW.CONFIG.WATER_LEVEL - 0.52 : KOW.World.getHeight(s.x, s.z);
+      s.swimming = !!solInWater;
+      if (solInWater) {
+        const bob = Math.sin((moving ? s.phase : performance.now() * 0.003) * 0.9) * 0.08;
+        s.y = KOW.CONFIG.WATER_LEVEL - (s.mount ? 0.44 : 0.62) + bob;
+        if (moving && dPlayer < 60 && KOW.Combat && Math.random() < dt * 2.2) {
+          KOW.Combat.spawnDustBurst(s.x, KOW.CONFIG.WATER_LEVEL + 0.06, s.z, 2, 0x93c5fd);
+        }
+      } else {
+        s.y = KOW.World.getHeight(s.x, s.z);
+      }
       s.mesh.position.set(s.x, s.y, s.z);
       s.mesh.rotation.y = s.yaw;
       const nearCam = dPlayer < 75;
@@ -843,28 +856,69 @@ KOW.Army = (function () {
       if (nearCam) {
         const sw = moving ? Math.sin(s.phase) * 0.62 : 0;
         const idleBreath = Math.sin(performance.now() * 0.0028 + (s.x || 0)) * 0.03;
-        if (ud.legL && ud.legR) { ud.legL.rotation.x = sw; ud.legR.rotation.x = -sw; }
-        if (ud.human) {
-          ud.human.position.y = (moving ? Math.abs(Math.sin(s.phase)) * 0.07 : idleBreath) + (s.mount ? 0.55 : 0);
-          ud.human.rotation.x = moving ? 0.09 : 0;
-        }
-        if (ud.cape) {
-          ud.cape.rotation.x = (moving ? 0.42 : 0.1) + Math.sin(s.phase * 1.15 + (s.z || 0)) * (moving ? 0.18 : 0.05);
-        }
-        if (s.swingTimer > 0 && ud.armR) {
-          const p = 1 - s.swingTimer / 0.36;
-          if (s.weapon === 'bow') {
-            ud.armR.rotation.x = -1.1;
-            if (ud.armL) ud.armL.rotation.x = -1.05 - Math.sin(p * Math.PI) * 0.35;
-          } else {
-            ud.armR.rotation.x = -1.9 + Math.sin(p * Math.PI) * 2.5;
-            if (ud.armL) ud.armL.rotation.x = -0.55; // shield guard raise
+        if (solInWater && !s.mount) {
+          // Real swimming posture: torso leans forward, arms stroke, legs flutter kick
+          const stroke = Math.sin(s.phase * 1.15);
+          if (ud.human) {
+            ud.human.position.y = idleBreath + 0.04;
+            ud.human.rotation.x = moving ? 0.58 : 0.25;
           }
+          if (ud.legL && ud.legR) {
+            ud.legL.rotation.x = moving ? stroke * 0.48 : Math.sin(performance.now() * 0.004) * 0.22;
+            ud.legR.rotation.x = moving ? -stroke * 0.48 : -Math.sin(performance.now() * 0.004) * 0.22;
+            ud.legL.rotation.z = 0; ud.legR.rotation.z = 0;
+          }
+          if (ud.armL && ud.armR && s.swingTimer <= 0) {
+            ud.armL.rotation.x = moving ? -1.45 + stroke * 0.95 : -0.75 + idleBreath * 4;
+            ud.armR.rotation.x = moving ? -1.45 - stroke * 0.95 : -0.75 - idleBreath * 4;
+          }
+          if (ud.cape) ud.cape.rotation.x = 0.72 + Math.sin(s.phase) * 0.14;
         } else {
-          if (ud.armL) ud.armL.rotation.x = -sw * 0.48;
-          if (ud.armR) ud.armR.rotation.x = sw * 0.42;
+          if (s.mount) {
+            // Rider sits cleanly ON TOP of the saddle with legs straddling OUTSIDE the horse body
+            if (ud.legL && ud.legR) {
+              ud.legL.rotation.x = -0.26; ud.legR.rotation.x = -0.26;
+              ud.legL.rotation.z = -0.16; ud.legR.rotation.z = 0.16;
+            }
+            if (ud.human) {
+              ud.human.position.y = 0.56 + (moving ? Math.abs(Math.sin(s.phase)) * 0.06 : idleBreath * 0.6);
+              ud.human.rotation.x = moving ? 0.08 : 0;
+            }
+          } else {
+            if (ud.legL && ud.legR) {
+              ud.legL.rotation.x = sw; ud.legR.rotation.x = -sw;
+              ud.legL.rotation.z = 0; ud.legR.rotation.z = 0;
+            }
+            if (ud.human) {
+              ud.human.position.y = (moving ? Math.abs(Math.sin(s.phase)) * 0.07 : idleBreath);
+              ud.human.rotation.x = moving ? 0.09 : 0;
+            }
+          }
+          if (ud.cape) {
+            ud.cape.rotation.x = (moving ? 0.42 : 0.1) + Math.sin(s.phase * 1.15 + (s.z || 0)) * (moving ? 0.18 : 0.05);
+          }
+          if (s.swingTimer > 0 && ud.armR) {
+            const p = 1 - s.swingTimer / 0.36;
+            if (s.weapon === 'bow') {
+              ud.armR.rotation.x = -1.1;
+              if (ud.armL) ud.armL.rotation.x = -1.05 - Math.sin(p * Math.PI) * 0.35;
+            } else {
+              ud.armR.rotation.x = -1.9 + Math.sin(p * Math.PI) * 2.5;
+              if (ud.armL) ud.armL.rotation.x = -0.55;
+            }
+          } else {
+            if (ud.armL) ud.armL.rotation.x = s.mount ? -0.42 : -sw * 0.48;
+            if (ud.armR) ud.armR.rotation.x = s.mount ? -0.25 : sw * 0.42;
+          }
         }
-        if (ud.horseLegs) ud.horseLegs.forEach((l, i) => { l.rotation.x = moving ? Math.sin(s.phase + (i % 2 ? Math.PI : 0)) * 0.5 : 0; });
+        if (ud.horseLegs) {
+          const paddle = solInWater ? Math.sin(s.phase * 1.4) : null;
+          ud.horseLegs.forEach((l, i) => {
+            l.rotation.x = solInWater
+              ? (moving ? Math.sin(s.phase * 1.4 + (i % 2 ? Math.PI : 0)) * 0.55 : Math.sin(performance.now() * 0.005 + i) * 0.32)
+              : (moving ? Math.sin(s.phase + (i % 2 ? Math.PI : 0)) * 0.5 : 0);
+          });
+        }
       }
     }
   }
@@ -892,7 +946,7 @@ KOW.Army = (function () {
         if (count >= n) break;
         if (s.faction === 'player' && (s.state === 'injured_retreat' || s.state === 'recovering')) {
           s.hp = s.maxHp; s.state = 'active'; setBandages(s, false);
-          if (s.mesh.userData.human) s.mesh.userData.human.position.y = s.type === 'cavalry' ? 0.92 : 0;
+          if (s.mesh.userData.human) s.mesh.userData.human.position.y = s.mount ? 0.56 : 0;
           count++;
         }
       }
