@@ -588,10 +588,7 @@ KOW.Territories = (function () {
         const shouldShow = dTerr <= lod.stream;
         if (t.settlementGroup.visible !== shouldShow) t.settlementGroup.visible = shouldShow;
       }
-      if (dTerr <= lod.stream + 90) {
-        const f = t.group && t.group.getObjectByName('terr_flag');
-        if (f) f.rotation.y = Math.sin(tNow * 2.1 + t.x) * 0.2;
-      }
+      // Keep territory capture flags completely still (no waving/swaying)
 
       // Dynamic counts for ALL 10 independent kingdoms
       const counts = {};
