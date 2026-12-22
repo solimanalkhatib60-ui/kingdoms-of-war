@@ -305,7 +305,6 @@ KOW.Multiplayer = (function () {
         if (Math.hypot(pp.x - ax, pp.z - az) <= hitRange) {
           if (KOW.Player.damage) KOW.Player.damage(dmg);
           if (KOW.Combat) KOW.Combat.spawnDustBurst(pp.x, (pp.y || 2) + 1.2, pp.z, 6, 0xfbbf24);
-          if (KOW.UI) KOW.UI.toast(`⚔️ أصابك لاعب منافس (-${dmg} HP)`, 'warn');
           didHit = true;
         }
       }
@@ -466,7 +465,6 @@ KOW.Multiplayer = (function () {
         if (Math.hypot((rp.targetX || 0) - x, (rp.targetZ || 0) - z) <= r) {
           if (KOW.Combat) KOW.Combat.spawnDustBurst(rp.targetX, (rp.targetY || 2) + 1.2, rp.targetZ, 7, 0xfbbf24);
           if (KOW.Audio) KOW.Audio.swordHit();
-          if (KOW.UI) KOW.UI.toast(`⚔️ أصبت ${rp.name}!`, 'good');
           return true;
         }
       }
@@ -475,7 +473,6 @@ KOW.Multiplayer = (function () {
           if (Math.hypot((u.tx || 0) - x, (u.tz || 0) - z) <= r) {
             if (KOW.Combat) KOW.Combat.spawnDustBurst(u.tx, (u.ty || 2) + 1.2, u.tz, 6, 0xfbbf24);
             if (KOW.Audio) KOW.Audio.swordHit();
-            if (KOW.UI) KOW.UI.toast('⚔️ أصبت جندي منافس!', 'good');
             return true;
           }
         }
