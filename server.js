@@ -870,6 +870,23 @@ io.on('connection', (socket) => {
     socket.to(currentRoom.code).emit('remote_attack', { id: socket.id, ...payload });
   });
 
+  socket.on('army_sync', (list) => {
+    if (!currentRoom || !currentPlayer || !Array.isArray(list)) return;
+    const compact = list.slice(0, 50).map((s) => ({
+      i: Number(s.i) || 0,
+      x: Math.round((Number(s.x) || 0) * 10) / 10,
+      y: Math.round((Number(s.y) || 2) * 10) / 10,
+      z: Math.round((Number(s.z) || 0) * 10) / 10,
+      a: Math.round((Number(s.a) || 0) * 100) / 100,
+    }));
+    socket.to(currentRoom.code).emit('remote_army_sync', {
+      ownerId: socket.id,
+      kingdomId: assignedKingdomId,
+      color: currentPlayer.color,
+      soldiers: compact,
+    });
+  });
+
   socket.on('army_command', (data) => {
     if (!currentRoom || !currentPlayer) return;
     socket.to(currentRoom.code).emit('army_command_sync', { sender: currentPlayer.username, cmd: data.cmd, target: data.target });
@@ -897,6 +914,7 @@ io.on('connection', (socket) => {
     if (!currentRoom) return;
     currentRoom.players.delete(socket.id);
     io.to(currentRoom.code).emit('player_left', socket.id);
+    io.to(currentRoom.code).emit('remote_army_clear', socket.id);
 
     // AUTOMATIC TEMPORARY AI TAKEOVER so no kingdom is ever abandoned!
     if (assignedKingdomId && currentRoom.kingdoms[assignedKingdomId]) {
