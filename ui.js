@@ -467,17 +467,30 @@ KOW.UI = (function () {
   function renderDiplomacy() {
     const list = document.getElementById('diplomacy-list');
     if (!list) return;
-    list.innerHTML = '';
+    const statusMap = {
+      Allied:  { icon: '🤝', label: 'تحالف', color: '#22c55e' },
+      Peace:   { icon: '🕊️', label: 'سلام',  color: '#38bdf8' },
+      War:     { icon: '⚔️', label: 'حرب',   color: '#ef4444' },
+      Neutral: { icon: '⚖️', label: 'محايد', color: '#94a3b8' },
+    };
+    list.innerHTML = '<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:12px;padding:8px 10px;margin-bottom:10px;border-radius:10px;background:rgba(15,23,42,0.85);border:1px solid rgba(255,255,255,0.14);font-size:0.9rem;"><span>🤝 تحالف</span><span>🕊️ سلام</span><span>⚔️ حرب</span><span>⚖️ محايد</span></div>';
     KOW.FACTIONS.filter((f) => f.id !== 'player').forEach((f) => {
       const st = KOW.Economy.diplomacy[f.id] || 'Neutral';
+      const sm = statusMap[st] || statusMap.Neutral;
       const el = document.createElement('div');
       el.className = 'list-row';
       el.innerHTML = `
-        <div><strong>${f.banner} ${f.name}</strong><div class="muted">Status: ${st}</div></div>
-        <div class="btn-group">
-          <button class="btn-sm" data-s="Allied">Ally</button>
-          <button class="btn-sm" data-s="Peace">Peace</button>
-          <button class="btn-sm danger" data-s="War">War</button>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="width:14px;height:14px;border-radius:4px;background:${f.hex};display:inline-block;flex-shrink:0;"></span>
+          <div>
+            <strong>${f.banner} ${f.name}</strong>
+            <div style="font-size:0.86rem;font-weight:700;color:${sm.color};margin-top:2px;">${sm.icon} ${sm.label}</div>
+          </div>
+        </div>
+        <div class="btn-group" style="gap:6px;">
+          <button class="btn-sm" data-s="Allied" title="تحالف" style="font-size:1.25rem;padding:6px 12px;${st === 'Allied' ? 'background:#16a34a;border-color:#4ade80;' : ''}">🤝</button>
+          <button class="btn-sm" data-s="Peace" title="سلام" style="font-size:1.25rem;padding:6px 12px;${st === 'Peace' ? 'background:#0284c7;border-color:#7dd3fc;' : ''}">🕊️</button>
+          <button class="btn-sm danger" data-s="War" title="حرب" style="font-size:1.25rem;padding:6px 12px;${st === 'War' ? 'background:#dc2626;border-color:#fca5a5;' : ''}">⚔️</button>
         </div>
       `;
       el.querySelectorAll('button').forEach((b) => { b.onclick = () => { KOW.Economy.setDiplomacy(f.id, b.dataset.s); renderDiplomacy(); }; });
