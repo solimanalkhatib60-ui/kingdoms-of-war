@@ -23,6 +23,13 @@ KOW.Game = (function () {
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = preset.shadows;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    if (THREE.ACESFilmicToneMapping !== undefined) {
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+    }
+    if (THREE.sRGBEncoding !== undefined) {
+      renderer.outputEncoding = THREE.sRGBEncoding;
+    }
 
     KOW.World.init(scene, preset);
     KOW.Castle.init(scene);
@@ -152,9 +159,8 @@ KOW.Game = (function () {
       KOW.UI.toast(siegeMsg, 'good');
       return;
     }
-    // 3. Otherwise collect small bonus wood/food nearby
-    KOW.Economy.addResources({ wood: 5, food: 5 });
-    KOW.UI.toast('Gathered +5 Wood & +5 Food.');
+    // 3. No free wood from empty ground — use Axe [4] on real trees!
+    KOW.UI.toast('Equip Axe [4] and hit a tree to chop wood!', 'info');
   }
 
   function bindInputs() {
@@ -165,6 +171,7 @@ KOW.Game = (function () {
       if (e.code === 'Digit1') KOW.Player.setWeapon('sword');
       if (e.code === 'Digit2') KOW.Player.setWeapon('bow');
       if (e.code === 'Digit3') KOW.Player.setWeapon('spear');
+      if (e.code === 'Digit4') KOW.Player.setWeapon('axe');
       if (e.code === 'KeyF') KOW.Player.triggerAttack();
       if (e.code === 'KeyR') KOW.Player.triggerDodge();
       if (e.code === 'KeyH') KOW.UI.toast(KOW.Player.toggleMount() ? 'Mounted warhorse!' : 'Dismounted.');
