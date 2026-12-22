@@ -574,24 +574,31 @@ KOW.Castle = (function () {
       });
 
       // Live Castle Conquest / Capture Zone Logic
+      // REAL SIEGE RULE: Attackers can ONLY capture the flag AFTER the main gate is breached/open
+      // AND while physically INSIDE the castle courtyard near the flag (never by touching outer walls!).
       const cp = getCaptureWorldPos(castle);
+      const gateBreached = isGateBreached(castle);
       if (KOW.Army) {
         const counts = {};
-        if (Math.hypot(pp.x - cp.x, pp.z - cp.z) < KOW.CONFIG.CAPTURE_RADIUS) counts.player += 2;
+        if (Math.hypot(pp.x - cp.x, pp.z - cp.z) < KOW.CONFIG.CAPTURE_RADIUS && isPointInsideCastle(castle, pp.x, pp.z)) {
+          counts.player = (counts.player || 0) + 2;
+        }
         for (const s of KOW.Army.getSoldiers()) {
-          if (!s.active) continue;
-          if (Math.hypot(s.x - cp.x, s.z - cp.z) < KOW.CONFIG.CAPTURE_RADIUS) {
+          if (s.state !== 'active') continue;
+          if (Math.hypot(s.x - cp.x, s.z - cp.z) < KOW.CONFIG.CAPTURE_RADIUS && isPointInsideCastle(castle, s.x, s.z)) {
             counts[s.faction] = (counts[s.faction] || 0) + 1;
           }
         }
 
         const defenders = counts[castle.faction] || 0;
         let topAttacker = null, topCount = 0;
-        for (const [fac, cnt] of Object.entries(counts)) {
-          if (fac !== castle.faction && cnt > topCount) { topCount = cnt; topAttacker = fac; }
+        if (gateBreached) {
+          for (const [fac, cnt] of Object.entries(counts)) {
+            if (fac !== castle.faction && cnt > topCount) { topCount = cnt; topAttacker = fac; }
+          }
         }
 
-        if (topAttacker && topCount > defenders) {
+        if (gateBreached && topAttacker && topCount > defenders) {
           const delta = (topCount - defenders) * KOW.CONFIG.CAPTURE_RATE_PER_UNIT * dt;
           castle.capturingBy = topAttacker;
           castle.captureProgress = Math.max(0, castle.captureProgress - delta);
@@ -664,6 +671,27 @@ KOW.Castle = (function () {
     return { x: outX, z: outZ };
   }
 
+  function getMainGate(castle) {
+    if (!castle || !castle.buildings) return null;
+    return castle.buildings.find((b) => b.type === 'gate') || null;
+  }
+
+  function isGateBreached(castle) {
+    if (!castle) return false;
+    if (castle.gateOpen) return true;
+    const g = getMainGate(castle);
+    return !g || !!g.destroyed;
+  }
+
+  function isPointInsideCastle(castle, x, z) {
+    if (!castle) return false;
+    const dx = x - castle.x, dz = z - castle.z;
+    const cos = Math.cos(-castle.rot), sin = Math.sin(-castle.rot);
+    const lx = dx * cos + dz * sin;
+    const lz = -dx * sin + dz * cos;
+    return Math.abs(lx) < 22 && lz > -20 && lz < 22;
+  }
+
   function getGateWorldPos(castle) {
     const cos = Math.cos(castle.rot), sin = Math.sin(castle.rot);
     return {
@@ -704,6 +732,6 @@ KOW.Castle = (function () {
     getPlayerCastle, getOwnedCastles, getPlayerHomeOrCamp,
     addBuildingToCastle, worldPosOfBuilding, getCaptureWorldPos, getCastleHealth,
     setCastleOwner, deployMilitaryCamp, toggleGate, damageBuilding, repairAll,
-    findNearestCastle, getGateWorldPos, resolveCollision, buildBuildingMesh,
+    findNearestCastle, getGateWorldPos, getMainGate, isGateBreached, isPointInsideCastle, resolveCollision, buildBuildingMesh,
   };
 })();
