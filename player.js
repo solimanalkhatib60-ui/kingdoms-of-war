@@ -1,5 +1,5 @@
 // ============================================================================
-// KINGDOMS OF WAR — Articulated 3D Warrior, Horse Mount, Weapons & 3P Camera
+// KINGDOMS OF WAR — Articulated 3D Warrior, Full Legs & Gradual Swimming
 // ============================================================================
 
 KOW.Player = (function () {
@@ -11,17 +11,18 @@ KOW.Player = (function () {
   let state = {
     x: 0, y: 2.2, z: 208,
     vy: 0,
-    yaw: Math.PI, // Facing North toward enemy castles
+    yaw: Math.PI,
     camYaw: Math.PI,
     camPitch: 0.34,
     camDist: 10.5,
     grounded: true,
     climbing: false,
     swimming: false,
+    swimBlend: 0, // 0 = walk, 0..1 = wading/transition, 1 = full swim
     splashTimer: 0,
     hp: 500, maxHp: 500,
     stamina: 100, maxStamina: 100,
-    weapon: 'sword', // 'sword' | 'bow' | 'spear'
+    weapon: 'sword',
     mounted: false,
     blocking: false,
     attacking: false,
@@ -43,51 +44,53 @@ KOW.Player = (function () {
     pRef.clothMat = cloth;
     const skin = new THREE.MeshStandardMaterial({ color: 0xe2bc9b, roughness: 0.75 });
     const gold = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.8, roughness: 0.25 });
+    const leather = new THREE.MeshStandardMaterial({ color: 0x4a311d, roughness: 0.88 });
     const wood = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.85 });
 
     // Torso / Breastplate
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.32, 0.92, 8), steel);
-    torso.position.y = 1.38;
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.31, 0.88, 8), steel);
+    torso.position.y = 1.42;
     torso.castShadow = true;
     g.add(torso);
 
-    // Tabard
-    const tabard = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.68, 0.44), cloth);
-    tabard.position.set(0, 1.0, 0);
+    // Waist belt + shorter tabard so BOTH legs remain clearly visible!
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.1, 8), leather);
+    belt.position.y = 0.98;
+    g.add(belt);
+    const tabard = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.36, 0.38), cloth);
+    tabard.position.set(0, 0.92, 0.01);
     g.add(tabard);
 
     // Flowing Cape
-    const cape = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.05, 0.06), cloth);
-    cape.position.set(0, 1.25, -0.34);
+    const cape = new THREE.Mesh(new THREE.BoxGeometry(0.66, 1.0, 0.05), cloth);
+    cape.position.set(0, 1.28, -0.34);
     cape.rotation.x = 0.14;
     g.add(cape);
     pRef.cape = cape;
 
     // Head + Plumed Knight Helmet
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), skin);
-    head.position.y = 2.04;
+    head.position.y = 2.08;
     g.add(head);
     const helm = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 0.3, 10), steel);
-    helm.position.y = 2.13;
+    helm.position.y = 2.17;
     helm.castShadow = true;
     g.add(helm);
     const visor = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 0.22), darkSteel);
-    visor.position.set(0, 2.06, 0.18);
+    visor.position.set(0, 2.1, 0.18);
     g.add(visor);
     const plume = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.42, 6), gold);
-    plume.position.set(0, 2.42, -0.05);
+    plume.position.set(0, 2.46, -0.05);
     plume.rotation.x = -0.35;
     g.add(plume);
 
     // Pauldrons + Articulated Arms
     const armL = new THREE.Group();
-    armL.position.set(-0.48, 1.68, 0);
-    const pauldronL = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), steel);
-    armL.add(pauldronL);
+    armL.position.set(-0.48, 1.7, 0);
+    armL.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), steel));
     const uArmL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.68, 7), darkSteel);
     uArmL.position.y = -0.34;
     armL.add(uArmL);
-    // Heraldic Shield
     const shield = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.85, 0.62), cloth);
     shield.position.set(-0.18, -0.46, 0.24);
     shield.rotation.y = Math.PI * 0.45;
@@ -101,7 +104,7 @@ KOW.Player = (function () {
     g.add(armL);
 
     const armR = new THREE.Group();
-    armR.position.set(0.48, 1.68, 0);
+    armR.position.set(0.48, 1.7, 0);
     armR.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), steel));
     const uArmR = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.68, 7), darkSteel);
     uArmR.position.y = -0.34;
@@ -166,23 +169,38 @@ KOW.Player = (function () {
     pRef.armR = armR;
     g.add(armR);
 
-    // Legs
-    const legL = new THREE.Group();
-    legL.position.set(-0.18, 0.85, 0);
-    const lShin = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.84, 7), darkSteel);
-    lShin.position.y = -0.42;
-    lShin.castShadow = true;
-    legL.add(lShin);
-    g.add(legL);
-    pRef.legL = legL;
+    // FULL ARTICULATED HUMAN LEGS (Thigh + Shin + Boot) — Clearly visible!
+    const buildLeg = (side) => {
+      const hip = new THREE.Group();
+      hip.position.set(side * 0.19, 0.94, 0);
 
-    const legR = new THREE.Group();
-    legR.position.set(0.18, 0.85, 0);
-    const rShin = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.84, 7), darkSteel);
-    rShin.position.y = -0.42;
-    rShin.castShadow = true;
-    legR.add(rShin);
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.115, 0.46, 8), cloth);
+      thigh.position.y = -0.23;
+      thigh.castShadow = true;
+      hip.add(thigh);
+
+      const knee = new THREE.Mesh(new THREE.SphereGeometry(0.108, 7, 7), steel);
+      knee.position.y = -0.46;
+      hip.add(knee);
+
+      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.09, 0.4, 8), darkSteel);
+      shin.position.y = -0.66;
+      shin.castShadow = true;
+      hip.add(shin);
+
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.13, 0.3), leather);
+      boot.position.set(0, -0.88, 0.06);
+      boot.castShadow = true;
+      hip.add(boot);
+
+      return hip;
+    };
+
+    const legL = buildLeg(-1);
+    const legR = buildLeg(1);
+    g.add(legL);
     g.add(legR);
+    pRef.legL = legL;
     pRef.legR = legR;
 
     return g;
@@ -284,17 +302,14 @@ KOW.Player = (function () {
         if (KOW.Economy) KOW.Economy.addResources({ wood: 8 });
         if (KOW.Combat) KOW.Combat.spawnDustBurst(tree.x, tree.y + 1.4, tree.z, 7, 0x8b5a2b);
         if (KOW.Audio) KOW.Audio.swordHit();
-        if (KOW.UI) KOW.UI.toast('🪓 +8 Wood chopped!', 'good');
       } else {
         const ax = state.x + fwdX * 1.8;
         const az = state.z + fwdZ * 1.8;
-        const hit = KOW.Combat && KOW.Combat.playerMeleeStrike(ax, state.y + 1.2, az, 2.2, 22 + state.level * 3);
-        let pvpHit = false;
+        KOW.Combat && KOW.Combat.playerMeleeStrike(ax, state.y + 1.2, az, 2.2, 22 + state.level * 3);
         if (KOW.Multiplayer) {
           KOW.Multiplayer.sendAttack({ type: 'melee', x: ax, z: az, range: 4.6, dmg: 22 + state.level * 3, weapon: 'axe' });
-          if (KOW.Multiplayer.hitPreview) pvpHit = KOW.Multiplayer.hitPreview(ax, az, 4.6);
+          if (KOW.Multiplayer.hitPreview) KOW.Multiplayer.hitPreview(ax, az, 4.6);
         }
-        if (!hit && !pvpHit && KOW.UI) KOW.UI.toast('Move next to a tree to chop wood!', 'info');
       }
     } else {
       const range = state.weapon === 'spear' ? 4.4 : 3.2;
@@ -322,26 +337,21 @@ KOW.Player = (function () {
     const owned = KOW.Castle ? KOW.Castle.getOwnedCastles('player') : [];
     const camp = KOW.Castle ? KOW.Castle.camps.find((c) => c.faction === 'player') : null;
     if (owned.length > 0) {
-      // Owns a castle -> respawn safely inside castle courtyard
       state.x = owned[0].x;
       state.z = owned[0].z + 8;
-      if (KOW.UI) KOW.UI.toast(`Defeated! Respawned inside ${owned[0].name}. Your army & kingdom remain intact.`, 'warn');
     } else if (camp) {
-      // No castle, has camp -> respawn at camp
       state.x = camp.x + 2;
       state.z = camp.z + 3;
-      if (KOW.UI) KOW.UI.toast('Defeated! Respawned safely at your Military Camp.', 'warn');
     } else {
-      // No castle & no camp -> safe forest wilderness clearing
       state.x = -58;
       state.z = 72;
-      if (KOW.UI) KOW.UI.toast('Defeated with no castle! Respawned in a safe forest clearing to rebuild.', 'warn');
     }
     state.y = KOW.World.getHeight(state.x, state.z) + 0.2;
     state.vy = 0;
     state.hp = state.maxHp;
     state.stamina = state.maxStamina;
     state.swimming = false;
+    state.swimBlend = 0;
     if (KOW.Combat) KOW.Combat.spawnSparks(state.x, state.y + 1.4, state.z, 0xf6e05e);
   }
 
@@ -352,13 +362,10 @@ KOW.Player = (function () {
     if (state.blocking && KOW.Audio) KOW.Audio.shieldBlock();
     else if (KOW.Combat) KOW.Combat.spawnSparks(state.x, state.y + 1.3, state.z, 0xfbd38d);
     state.hp = Math.max(0, state.hp - actual);
-    if (state.hp <= 0) {
-      respawnPlayer();
-    }
+    if (state.hp <= 0) respawnPlayer();
   }
 
   function update(dt, input) {
-    // Smooth camera orbit
     if (input.lookDX || input.lookDY) {
       state.camYaw -= input.lookDX * 0.0045;
       state.camPitch = Math.max(0.12, Math.min(1.08, state.camPitch + input.lookDY * 0.004));
@@ -369,9 +376,9 @@ KOW.Player = (function () {
     const baseSpeed = state.mounted ? 14.5 : 8.4;
     const sprintMult = input.sprint && state.stamina > 5 ? 1.52 : 1.0;
     state.sprinting = input.sprint && (Math.abs(input.moveX) > 0.1 || Math.abs(input.moveY) > 0.1);
-    const speed = baseSpeed * sprintMult * (state.dodgeTimer > 0 ? 1.9 : 1.0);
+    const waterSlow = 1 - state.swimBlend * 0.36;
+    const speed = baseSpeed * sprintMult * waterSlow * (state.dodgeTimer > 0 ? 1.9 : 1.0);
 
-    // Camera-relative movement direction
     const forwardX = -Math.sin(state.camYaw);
     const forwardZ = -Math.cos(state.camYaw);
     const rightX = Math.cos(state.camYaw);
@@ -396,33 +403,44 @@ KOW.Player = (function () {
       state.stamina = Math.min(state.maxStamina, state.stamina + 20 * dt);
     }
 
-    // Real physical castle wall & CLOSED gate collision (no walking through closed gates!)
     if (KOW.Castle && KOW.Castle.resolveCollision) {
       const col = KOW.Castle.resolveCollision(state.x, state.z, 1.15);
       state.x = col.x;
       state.z = col.z;
     }
-    // Clamp to open world bounds
+
     const limit = KOW.CONFIG.WORLD_HALF - 32;
     state.x = Math.max(-limit, Math.min(limit, state.x));
     state.z = Math.max(-limit, Math.min(limit, state.z));
 
-    // Real Water Swimming vs Solid Land / Bridge Walking Physics
+    // ---- GRADUAL WATER ENTRY & SWIMMING PHYSICS ----
     const surfaceY = KOW.World.getHeight(state.x, state.z);
-    const inWater = KOW.World.isWater && KOW.World.isWater(state.x, state.z);
-    if (inWater) {
+    const depth = KOW.World.getWaterDepth ? KOW.World.getWaterDepth(state.x, state.z) : (KOW.World.isWater(state.x, state.z) ? 1.5 : 0);
+    const targetBlend = depth <= 0.15 ? 0 : Math.min(1, (depth - 0.15) / 0.85);
+    state.swimBlend += (targetBlend - state.swimBlend) * Math.min(1, dt * 5.5);
+
+    if (depth > 0.08) {
+      state.splashTimer -= dt;
+      if (state.splashTimer <= 0 && (mlen > 0.05 || depth > 0.2)) {
+        state.splashTimer = mlen > 0.05 ? 0.28 : 0.72;
+        if (KOW.World.addRipple) KOW.World.addRipple(state.x, state.z, mlen > 0.05 ? 1.0 : 0.45);
+        if (mlen > 0.05 && KOW.Combat) {
+          KOW.Combat.spawnDustBurst(state.x, KOW.CONFIG.WATER_LEVEL + 0.08, state.z, 2, 0xdff2ff);
+        }
+      }
+    }
+
+    if (state.swimBlend > 0.65) {
+      // Full swimming: buoyant in water, gradually moving with waves
       state.swimming = true;
       state.grounded = false;
-      const swimY = KOW.CONFIG.WATER_LEVEL - 0.62 + Math.sin(performance.now() * 0.004) * 0.08;
+      const bob = Math.sin(performance.now() * 0.004) * 0.07;
+      const swimY = KOW.CONFIG.WATER_LEVEL - 0.92 + bob;
       state.y += (swimY - state.y) * Math.min(1, dt * 6);
       state.vy = 0;
-      state.splashTimer -= dt;
-      if (mlen > 0.05 && state.splashTimer <= 0) {
-        state.splashTimer = 0.28;
-        if (KOW.Combat) KOW.Combat.spawnDustBurst(state.x, KOW.CONFIG.WATER_LEVEL + 0.1, state.z, 4, 0xdff2ff);
-      }
-      if (input.jump) { state.vy = 6.5; input.jump = false; }
+      if (input.jump) { state.vy = 6.2; input.jump = false; }
     } else {
+      // Solid land or shallow wading (walks on ground, sinks naturally with depth!)
       state.swimming = false;
       if (input.jump && state.grounded) {
         state.vy = 11.2;
@@ -443,41 +461,52 @@ KOW.Player = (function () {
     if (state.attackTimer <= 0) state.attacking = false;
     if (state.dodgeTimer > 0) state.dodgeTimer = Math.max(0, state.dodgeTimer - dt);
 
-    // Passive HP trickle
-    // King gradually recovers HP faster when out of immediate combat!
     const nearThreat = KOW.Army && KOW.Army.findNearestEnemy(state.x, state.z, 'player', 20);
     if (state.hp < state.maxHp && !nearThreat) state.hp = Math.min(state.maxHp, state.hp + 6 * dt);
 
-    // Check explore ruins mission
     if (Math.hypot(state.x - KOW.World.ruinsPos.x, state.z - KOW.World.ruinsPos.z) < 9) {
       KOW.Economy && KOW.Economy.advanceMission('explore', 1);
     }
 
-    // Update articulated limb animations
+    // ---- NATURAL LIMB ANIMATIONS (Walk / Run / Wade / Swim) ----
     const moving = mlen > 0.05;
-    const swing = moving ? Math.sin(state.walkPhase) * 0.65 : 0;
-    if (state.swimming) {
-      const stroke = Math.sin(performance.now() * 0.007) * 0.85;
-      if (bodyGroup) bodyGroup.rotation.x = 0.95;
-      if (parts.legL && parts.legR) { parts.legL.rotation.x = stroke * 0.55; parts.legR.rotation.x = -stroke * 0.55; }
-      if (parts.armL && parts.armR) { parts.armL.rotation.x = -1.4 + stroke; parts.armR.rotation.x = -1.4 - stroke; }
+    const stride = state.sprinting ? 0.85 : 0.62;
+    const swing = moving ? Math.sin(state.walkPhase) * stride : 0;
+    const bobWalk = moving ? Math.abs(Math.sin(state.walkPhase)) * 0.06 : Math.sin(performance.now() * 0.0025) * 0.02;
+
+    if (bodyGroup) {
+      const baseH = state.mounted ? 1.15 : 0;
+      bodyGroup.position.y = baseH + (state.swimming ? 0 : bobWalk);
+      bodyGroup.rotation.x = state.swimBlend * (moving ? 0.85 : 0.25) + (moving && !state.swimming ? (state.sprinting ? 0.14 : 0.06) : 0);
+    }
+
+    if (state.swimBlend > 0.55 && !state.mounted) {
+      const stroke = Math.sin(performance.now() * 0.0075);
+      if (parts.legL && parts.legR) {
+        parts.legL.rotation.x = stroke * 0.5;
+        parts.legR.rotation.x = -stroke * 0.5;
+      }
+      if (parts.armL && parts.armR && !state.attacking) {
+        parts.armL.rotation.x = -1.35 + stroke * 0.9;
+        parts.armR.rotation.x = -1.35 - stroke * 0.9;
+      }
     } else {
-      if (bodyGroup) bodyGroup.rotation.x = 0;
       if (parts.legL && parts.legR) {
         parts.legL.rotation.x = state.mounted ? -0.9 : swing;
         parts.legR.rotation.x = state.mounted ? -0.9 : -swing;
       }
-    }
-    if (parts.armL) {
-      parts.armL.rotation.x = state.blocking ? -1.15 : -swing * 0.55;
-    }
-    if (parts.armR) {
-      if (state.attacking) {
-        parts.armR.rotation.x = -1.65 + (0.42 - state.attackTimer) * 4.5;
-      } else {
-        parts.armR.rotation.x = state.weapon === 'bow' ? -1.05 : swing * 0.55;
+      if (parts.armL) {
+        parts.armL.rotation.x = state.blocking ? -1.15 : -swing * 0.55;
+      }
+      if (parts.armR) {
+        if (state.attacking) {
+          parts.armR.rotation.x = -1.65 + (0.42 - state.attackTimer) * 4.5;
+        } else {
+          parts.armR.rotation.x = state.weapon === 'bow' ? -1.05 : swing * 0.55;
+        }
       }
     }
+
     if (parts.cape) {
       parts.cape.rotation.x = 0.14 + (moving ? 0.35 + Math.sin(state.walkPhase * 2) * 0.12 : 0.05);
     }
@@ -490,7 +519,6 @@ KOW.Player = (function () {
     root.position.set(state.x, state.y, state.z);
     root.rotation.y = state.yaw;
 
-    // Third-person camera
     if (camera) {
       const targetX = state.x + Math.sin(state.camYaw) * Math.cos(state.camPitch) * state.camDist;
       const targetZ = state.z + Math.cos(state.camYaw) * Math.cos(state.camPitch) * state.camDist;
