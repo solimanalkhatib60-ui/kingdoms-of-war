@@ -30,7 +30,7 @@ KOW.AI_DIFFICULTIES = {
 };
 
 KOW.GRAPHICS_PRESETS = {
-  low:    { label: 'Low (Max Performance)',    pixelRatio: 0.75, shadows: false, shadowMapSize: 512,  fogDensity: 0.0046, maxSoldiers: 140, treeCount: 140, rainCount: 100, viewDist: 250, antialias: false },
+  low:    { label: 'Low (Max Performance)',    pixelRatio: 0.9,  shadows: false, shadowMapSize: 512,  fogDensity: 0.0034, maxSoldiers: 140, treeCount: 160, rainCount: 100, viewDist: 300, antialias: false },
   medium: { label: 'Medium (Balanced Tablet)', pixelRatio: 1.0,  shadows: false, shadowMapSize: 1024, fogDensity: 0.0032, maxSoldiers: 160, treeCount: 240, rainCount: 220, viewDist: 380, antialias: true },
   high:   { label: 'High (Improved Visuals)',  pixelRatio: 1.25, shadows: true,  shadowMapSize: 1024, fogDensity: 0.0022, maxSoldiers: 190, treeCount: 360, rainCount: 420, viewDist: 500, antialias: true },
   ultra:  { label: 'Ultra (Max Quality)',      pixelRatio: 1.5,  shadows: true,  shadowMapSize: 2048, fogDensity: 0.0015, maxSoldiers: 220, treeCount: 480, rainCount: 650, viewDist: 660, antialias: true },
