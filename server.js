@@ -763,7 +763,7 @@ io.on('connection', (socket) => {
     if (now - (captureCooldowns.get(key) || 0) < 2500) return;
     captureCooldowns.set(key, now);
 
-    const targetFaction = KINGDOM_IDS.includes(faction) ? faction : (assignedKingdomId || 'player');
+    const targetFaction = (faction === 'player' && assignedKingdomId) ? assignedKingdomId : (KINGDOM_IDS.includes(faction) ? faction : (assignedKingdomId || 'player'));
     const facDef = currentRoom.kingdoms[targetFaction];
     currentRoom.castleOwners[castleId] = {
       faction: targetFaction,
@@ -789,7 +789,7 @@ io.on('connection', (socket) => {
   // Authoritative Territory Capture (ALL 16 territories)
   socket.on('territory_capture_attempt', ({ territoryId, owner }) => {
     if (!currentRoom || !currentPlayer || !TERRITORY_BY_ID[territoryId]) return;
-    const newOwner = KINGDOM_IDS.includes(owner) ? owner : (assignedKingdomId || 'player');
+    const newOwner = (owner === 'player' && assignedKingdomId) ? assignedKingdomId : (KINGDOM_IDS.includes(owner) ? owner : (assignedKingdomId || 'player'));
     currentRoom.territoryOwners[territoryId] = { owner: newOwner, capturedAt: Date.now() };
     const k = currentRoom.kingdoms[newOwner];
     pushEvent(currentRoom, `${k ? k.name : newOwner} claimed ${TERRITORY_BY_ID[territoryId].name}!`, 'territory');
