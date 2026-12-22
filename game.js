@@ -113,11 +113,13 @@ KOW.Game = (function () {
   }
 
   function startGame() {
-    KOW.Audio.unlock();
     const mm = document.getElementById('main-menu');
     if (mm) mm.style.display = 'none';
+    const ls = document.getElementById('loading-screen');
+    if (ls) ls.style.display = 'none';
     running = true;
-    KOW.UI.toast('Welcome to Royal Valoria! Press C to command your army.', 'good');
+    try { if (KOW.Audio) KOW.Audio.unlock(); } catch (_) {}
+    if (KOW.UI) KOW.UI.toast('Welcome to Royal Valoria! Press C to command your army.', 'good');
   }
 
   function setGraphicsQuality(q) {
