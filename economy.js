@@ -48,12 +48,7 @@ KOW.Economy = (function () {
   }
 
   function getRecruitmentCap() {
-    const ownedCastles = KOW.Castle ? KOW.Castle.getOwnedCastles('player').length : 1;
-    const home = KOW.Castle ? KOW.Castle.getPlayerCastle() : null;
-    const barracks = home ? home.buildings.filter((b) => b.type === 'barracks' && !b.destroyed).length : 0;
-    const presetMax = (KOW.GRAPHICS_PRESETS[KOW.Game ? KOW.Game.getGraphicsQuality() : 'medium'] || {}).maxSoldiers || 76;
-    const buildingCap = 12 + ownedCastles * 8 + barracks * 8;
-    return Math.min(presetMax, getPopulationCap(), buildingCap);
+    return KOW.CONFIG.MAX_PLAYER_SOLDIERS || 50;
   }
 
   function getArmyMaintenancePerCycle() {
@@ -198,7 +193,7 @@ KOW.Economy = (function () {
     const curCount = KOW.Army ? KOW.Army.getPlayerSoldierCount() : 0;
     const cap = getRecruitmentCap();
     if (curCount >= cap) {
-      return { ok: false, msg: `Recruitment limit reached (${curCount}/${cap}). Build Barracks or Farms to expand capacity.` };
+      return { ok: false, msg: `Maximum army limit reached (${curCount}/${cap} soldiers).` };
     }
 
     if (!canAfford(def.cost)) {
