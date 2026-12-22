@@ -22,12 +22,16 @@ if (!fs.existsSync(DB_DIR)) fs.mkdirSync(DB_DIR, { recursive: true });
 
 // Canonical 6 Kingdoms (exact match with public/js/config.js)
 const KINGDOM_DEFS = [
-  { id: 'player',    name: 'Valorian Crown',      color: 0x1d4ed8, hex: '#1d4ed8', banner: '🦁' }, // Royal Blue
-  { id: 'ironhold',  name: 'Ironhold Clan',       color: 0xb91c1c, hex: '#b91c1c', banner: '⚔️' }, // Deep Royal Red
-  { id: 'sunspire',  name: 'Sunspire Realm',      color: 0xeab308, hex: '#eab308', banner: '☀️' }, // Golden Yellow
-  { id: 'verdant',   name: 'Verdant Keep',        color: 0x059669, hex: '#059669', banner: '🌿' }, // Emerald Green
-  { id: 'frostpeak', name: 'Frostpeak Dominion',  color: 0xea580c, hex: '#ea580c', banner: '🔥' }, // Orange
-  { id: 'goldhaven', name: 'Goldhaven Syndicate', color: 0x7e22ce, hex: '#7e22ce', banner: '👑' }, // Purple
+  { id: 'player',     name: 'Royal Valoria',      color: 0x1d4ed8, hex: '#1d4ed8', banner: '🦁' },
+  { id: 'ironhold',   name: 'Ironhold Bastion',   color: 0xb91c1c, hex: '#b91c1c', banner: '⚔️' },
+  { id: 'sunspire',   name: 'Sunspire Citadel',   color: 0xeab308, hex: '#eab308', banner: '☀️' },
+  { id: 'verdant',    name: 'Verdant Keep',       color: 0x059669, hex: '#059669', banner: '🌿' },
+  { id: 'frostpeak',  name: 'Frostpeak Citadel',  color: 0xea580c, hex: '#ea580c', banner: '🔥' },
+  { id: 'goldhaven',  name: 'Goldhaven Hold',     color: 0x7e22ce, hex: '#7e22ce', banner: '👑' },
+  { id: 'riverwatch', name: 'Riverwatch Fort',    color: 0x0891b2, hex: '#0891b2', banner: '🌊' },
+  { id: 'falcon',     name: 'Falcon Reach',       color: 0xdb2777, hex: '#db2777', banner: '🦅' },
+  { id: 'silvergate', name: 'Silvergate Keep',    color: 0x65a30d, hex: '#65a30d', banner: '🛡️' },
+  { id: 'pinecrest',  name: 'Pinecrest Outpost',  color: 0x92400e, hex: '#92400e', banner: '🌲' },
 ];
 const KINGDOM_IDS = KINGDOM_DEFS.map((k) => k.id);
 
@@ -649,7 +653,7 @@ app.get('/api/leaderboard', (req, res) => {
   res.json(Object.values(db.kingdoms).slice(0, 20));
 });
 
-const COLORS = [0x1d4ed8, 0xb91c1c, 0xeab308, 0x059669, 0xea580c, 0x7e22ce];
+const COLORS = [0x1d4ed8, 0xb91c1c, 0xeab308, 0x059669, 0xea580c, 0x7e22ce, 0x0891b2, 0xdb2777, 0x65a30d, 0x92400e];
 
 io.on('connection', (socket) => {
   let currentRoom = null;
@@ -708,9 +712,9 @@ io.on('connection', (socket) => {
       username: cleanName,
       kingdomId: assignedKingdomId,
       color: kColor,
-      x: homeCastle.x,
+      x: assignedKingdomId ? homeCastle.x : (homeCastle.x + Math.cos(room.players.size * 1.1) * 18),
       y: 2.2,
-      z: homeCastle.z - 12,
+      z: assignedKingdomId ? (homeCastle.z - 12) : (homeCastle.z - 18 + Math.sin(room.players.size * 1.1) * 18),
       yaw: Math.PI,
       weapon: 'sword',
       mounted: false,
@@ -731,6 +735,8 @@ io.on('connection', (socket) => {
     socket.emit('world_state_sync', {
       roomCode: cleanRoom,
       assignedKingdomId,
+      color: currentPlayer.color,
+      spawn: { x: currentPlayer.x, z: currentPlayer.z, yaw: currentPlayer.yaw },
       reconnected,
       castleOwners: room.castleOwners,
       territoryOwners: room.territoryOwners,
